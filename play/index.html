@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>布兔数学跳跳乐 · Btuu Bunny: Number Hop</title>
+<meta name="description" content="A math platformer for kids aged 5–8: run, jump and bump the right answer. Addition and subtraction within 100, patterns and shapes. 跑跳闯关学数学：100以内加减法、找规律、认图形。">
+<meta property="og:title" content="Btuu Bunny: Number Hop · 布兔数学跳跳乐">
+<meta property="og:description" content="Run, jump and think — a math platformer for kids by Btuu Studio.">
+<meta name="theme-color" content="#7cc8ff">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+  html, body { margin: 0; height: 100%; background: #2b2347; overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; }
+  body { font-family: "Nunito", "Trebuchet MS", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; color: #4e342e; }
+  #wrap { position: absolute; left: 0; top: 0; width: 1024px; height: 576px; transform-origin: 0 0; overflow: hidden; border-radius: 8px; }
+  canvas { display: block; width: 1024px; height: 576px; }
+  .hidden { display: none !important; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(43, 35, 71, .28); }
+  .card { background: #fffdf7; border: 4px solid #ffcc80; border-radius: 28px; padding: 22px 34px; max-width: 720px; max-height: 520px; overflow: auto; text-align: center; box-shadow: 0 10px 0 rgba(0,0,0,.14); }
+  .card.wide { max-width: 900px; }
+  h1 { font-size: 46px; margin: 4px 0 6px; color: #ef6c00; text-shadow: 0 3px 0 #ffe0b2; }
+  h2 { font-size: 32px; margin: 4px 0 12px; color: #5d4037; }
+  .sub { font-size: 20px; margin: 0 0 16px; }
+  .small { font-size: 14px; color: #8d6e63; margin: 8px 0 0; }
+  .small a { color: #8d6e63; }
+  button { font: inherit; font-size: 20px; font-weight: 800; border: none; border-radius: 16px; padding: 10px 22px; margin: 6px; cursor: pointer; background: #ffb74d; color: #4e342e; box-shadow: 0 5px 0 #e08e0b; }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #e08e0b; }
+  button.big { font-size: 28px; padding: 14px 36px; background: #66bb6a; color: #fff; box-shadow: 0 6px 0 #388e3c; }
+  button.ghost { background: #efebe9; box-shadow: 0 4px 0 #bcaaa4; font-size: 17px; }
+  .lvls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 10px; }
+  .lvl { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0; padding: 12px 6px; background: linear-gradient(#fff, var(--c)); box-shadow: 0 5px 0 rgba(0,0,0,.18); }
+  .lvl b { font-size: 34px; } .lvl span { font-size: 17px; } .lvl em { font-size: 13px; font-style: normal; color: #6d4c41; } .lvl i { font-style: normal; color: #f9a825; font-size: 20px; letter-spacing: 2px; }
+  .lvl.locked { filter: grayscale(.8); opacity: .6; cursor: not-allowed; }
+  .stars { font-size: 54px; color: #ffb300; letter-spacing: 6px; text-shadow: 0 3px 0 #ff8f00; }
+  .stat { font-size: 20px; } .good { color: #2e7d32; font-weight: 800; } .rest { color: #6a1b9a; font-weight: 800; font-size: 19px; }
+  ul.miss { list-style: none; padding: 0; margin: 4px 0 8px; font-size: 19px; } ul.miss li { margin: 3px 0; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 22px; text-align: left; margin-bottom: 10px; font-size: 16px; }
+  .grid b { display: block; margin-bottom: 4px; color: #6d4c41; }
+  .opt { display: block; margin: 2px 0; cursor: pointer; }
+  table.rep { border-collapse: collapse; font-size: 14px; } table.rep td, table.rep th { border-bottom: 1px solid #eee; padding: 2px 8px 2px 0; text-align: left; }
+  input[type=number] { font: inherit; font-size: 26px; width: 140px; text-align: center; border: 3px solid #ffcc80; border-radius: 12px; padding: 6px; }
+  #hud-buttons { position: absolute; top: 8px; right: 10px; display: flex; gap: 4px; }
+  #hud-buttons button { font-size: 15px; padding: 7px 12px; margin: 0; background: rgba(255,255,255,.85); box-shadow: 0 3px 0 rgba(0,0,0,.15); }
+  #touch .tb { position: absolute; bottom: 18px; width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,.45); border: 3px solid rgba(255,255,255,.8); font-size: 40px; display: flex; align-items: center; justify-content: center; color: #4e342e; touch-action: none; }
+  #touch .tb.on { background: rgba(255,255,255,.8); }
+  #touch [data-k=left] { left: 22px; } #touch [data-k=right] { left: 132px; } #touch [data-k=jump] { right: 26px; width: 110px; height: 110px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1024" height="576" aria-label="Btuu Bunny: Number Hop game"></canvas>
+  <div id="hud-buttons" class="hidden"><button data-act="voice">🔊</button><button data-act="pause">⏸</button></div>
+  <div id="touch" class="hidden">
+    <div class="tb" data-k="left">◀</div><div class="tb" data-k="right">▶</div><div class="tb" data-k="jump">⤒</div>
+  </div>
+  <div id="overlay"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
