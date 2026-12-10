@@ -34,6 +34,7 @@
   section { max-width: 1080px; margin: 0 auto; padding: 56px 22px; }
   h2 { font-size: 32px; margin: 0 0 18px; }
   .game { display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; align-items: center; }
+  .shots { display: grid; gap: 16px; }
   .shot { width: 100%; border-radius: 20px; border: 5px solid #fff; box-shadow: 0 14px 30px rgba(62,39,35,.18); background: #8fd3ff; aspect-ratio: 16/9; object-fit: cover; }
   .tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
   .tag { background: #fff3e0; border: 2px solid #ffcc80; border-radius: 999px; padding: 2px 12px; font-weight: 800; font-size: 14px; }
@@ -76,7 +77,7 @@
 
 <section id="games">
   <div class="game">
-    <a href="/play/"><img class="shot" src="/assets/number-hop.png" alt="Btuu Bunny: Number Hop gameplay screenshot"></a>
+    <a href="/play/" class="shots"><img class="shot" src="/assets/number-hop.png" alt="Btuu Bunny: Number Hop: the bunny bumps an answer block in Green Meadow"><img class="shot" src="/assets/number-hop-boss.png" alt="Btuu Bunny: Number Hop: Professor Hoot the owl asks a shape question in Owl Tower"></a>
     <div>
       <h2><span class="en">Btuu Bunny: Number Hop</span><span class="zh">布兔数学跳跳乐</span></h2>
       <div class="tags"><span class="tag"><span class="en">Ages 5–8</span><span class="zh">5–8 岁</span></span><span class="tag"><span class="en">Platformer</span><span class="zh">横版闯关</span></span><span class="tag">Web · PC · Tablet</span><span class="tag"><span class="en">中文 / English</span><span class="zh">中文 / English</span></span></div>
@@ -87,7 +88,9 @@
         <li><span class="en">Shapes: name them, count their sides, count them in a crowd</span><span class="zh">认识图形、数边、数个数</span></li>
         <li><span class="en">Adaptive difficulty, read-aloud questions, number-line hints and a parent dashboard</span><span class="zh">自适应难度、语音读题、数轴提示、家长报告</span></li>
         <li><span class="en">Rainbow Bell surprises in every world: carrot rain, moon jumps, and number bubbles to pop in order</span><span class="zh">每个世界都有“彩虹铃铛”惊喜时刻：胡萝卜雨、月球漫步、按顺序顶破数字泡泡</span></li>
-        <li><span class="en">Ear-gliding, bounce mushrooms and three hidden lucky clovers per level</span><span class="zh">耳朵滑翔、蹦蹦菇，每关藏着 3 片四叶草</span></li>
+        <li><span class="en">Ear-gliding, bounce mushrooms, moving platforms and a rainbow star that makes Bubu unstoppable</span><span class="zh">耳朵滑翔、蹦蹦菇、移动平台，还有让布布无敌的彩虹星星</span></li>
+        <li><span class="en">Five storybook worlds, ending with a three-question quiz against Professor Hoot the owl</span><span class="zh">五个绘本风格的世界，最后要答对猫头鹰教授的三道题</span></li>
+        <li><span class="en">Three hidden lucky clovers per level unlock new scarves for Bubu</span><span class="zh">每关藏着 3 片四叶草，集齐可以给布布换新围巾</span></li>
       </ul>
       <a class="btn" href="/play/">▶ <span class="en">Play free in your browser</span><span class="zh">在浏览器里免费玩</span></a>
     </div>
@@ -125,7 +128,7 @@
 <div class="band"><section id="roadmap">
   <h2><span class="en">Roadmap</span><span class="zh">路线图</span></h2>
   <div class="road">
-    <div class="c"><b>Now</b><h3><span class="en">Web prototype</span><span class="zh">网页原型</span></h3><p><span class="en">5 worlds, 4 math topics, Rainbow Bell surprise events, adaptive difficulty, bilingual. Installs to the home screen and plays offline.</span><span class="zh">5 个世界、4 类数学题、彩虹铃铛惊喜时刻、自适应难度、中英双语；可添加到主屏幕，离线也能玩。</span></p></div>
+    <div class="c"><b>Now</b><h3><span class="en">Web prototype</span><span class="zh">网页原型</span></h3><p><span class="en">5 worlds, 4 math topics, Rainbow Bell surprise events, a quiz boss, adaptive difficulty, bilingual. Installs to the home screen and plays offline.</span><span class="zh">5 个世界、4 类数学题、彩虹铃铛惊喜时刻、关底猫头鹰教授、自适应难度、中英双语；可添加到主屏幕，离线也能玩。</span></p></div>
     <div class="c"><b>Next</b><h3><span class="en">Boss & world map</span><span class="zh">Boss 与世界地图</span></h3><p><span class="en">The Muddle Owl boss, a collectible sticker book, more question types (comparison, clocks, money).</span><span class="zh">“糊涂猫头鹰”Boss 战、收集贴纸册，新增比大小、认钟表、认识人民币等题型。</span></p></div>
     <div class="c"><b>Then</b><h3><span class="en">Tablets & PC</span><span class="zh">平板与 PC</span></h3><p><span class="en">Native iPad/Android builds and a Steam release, with a classroom mode for teachers.</span><span class="zh">iPad / Android 原生版本与 Steam 版本，并为老师提供课堂模式。</span></p></div>
   </div>

@@ -1,7 +1,7 @@
 /* Btuu Bunny: Number Hop service worker: offline play.
  * Network first, cache as the offline fallback.
  * Bump CACHE on every release so old files are dropped. */
-const CACHE = 'hop-1.2.0';
+const CACHE = 'hop-1.3.0';
 const CORE = ['./', './index.html', './game.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
 
 self.addEventListener('install', e => {
