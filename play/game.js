@@ -5,7 +5,7 @@
 'use strict';
 
 // ====================== constants ======================
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const T = 48, VW = 1024, VH = 576, ROWS = 12, GY = 10;
 const GLIDE_V = 1.6, GLIDE_T = 36; // ear glide: capped fall speed, frames per jump
 const RAINBOW = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#ab47bc'];
@@ -23,7 +23,7 @@ const defaultSettings = () => ({
   lang: /^zh/i.test(navigator.language || '') ? 'zh' : 'en',
   voice: true, sound: true, music: true, maxNum: 100,
   topics: { add: true, sub: true, pattern: true, shape: true },
-  sessionMin: 20, unlockAll: false, scarf: 0,
+  sessionMin: 20, unlockAll: false, scarf: 0, hero: 0,
 });
 const defaultProgress = () => ({ unlocked: 1, stars: [0, 0, 0, 0, 0], diff: 1, streak: 0, miss: 0, stats: {}, clovers: [0, 0, 0, 0, 0] });
 function loadJSON(k, def) {
@@ -40,7 +40,7 @@ const saveProgress = () => saveJSON(LS_PROG, progress);
 // ====================== i18n ======================
 const STR = {
   zh: {
-    title: '布兔数学跳跳乐', subtitle: '跑一跑、跳一跳、算一算，帮小兔布布回到胡萝卜小屋！',
+    title: '布兔数学跳跳乐', subtitle: '跑一跑、跳一跳、算一算，帮布布和朋友们回到胡萝卜小屋！',
     play: '开始冒险', levels: '选择关卡', parents: '家长设置', back: '返回', resume: '继续游戏',
     map: '关卡地图', next: '下一关', replay: '再玩一次', restart: '重新开始本关', paused: '暂停中',
     levelNames: ['青青草地', '蘑菇森林', '回声山洞', '云朵天空', '猫头鹰高塔'],
@@ -83,11 +83,11 @@ const STR = {
     eventTips: { rain: '快接住天上掉下来的胡萝卜！', bounce: '地面变成蹦蹦床啦！', bubbles: '从小到大，按顺序碰泡泡！', moon: '身体轻飘飘，跳得好高！' },
     bubblesDone: '全都数对啦！', cloverGot: '找到四叶草！', clovers: '四叶草', sMusic: '背景音乐',
     starGot: '彩虹星星！无敌啦！', bossIntro: '猫头鹰教授：答对三道题，才能回家哦！', bossHit: ['咕咕！答对了！', '哎呀，又对了！'], bossDone: '教授认输啦！',
-    wardrobe: '围巾', wardrobeTip: '找到更多四叶草，解锁新围巾！', needClovers: '还差 {n} 片', totalClovers: '四叶草 {n} / 15',
+    wardrobe: '角色', pickHero: '选一个小伙伴', heroNames: ['布布', '咪咪', '小枫', '汤圆'], scarfTitle: '围巾', wardrobeTip: '找到更多四叶草，解锁新围巾！', needClovers: '还差 {n} 片', totalClovers: '四叶草 {n} / 15',
     studio: '← Btuu Studio 布兔游戏工作室',
   },
   en: {
-    title: 'Btuu Bunny: Number Hop', subtitle: 'Run, jump and think — help Bubu the bunny get home to the Carrot Cottage!',
+    title: 'Btuu Bunny: Number Hop', subtitle: 'Run, jump and think — help Bubu and friends get home to the Carrot Cottage!',
     play: 'Start adventure', levels: 'Choose level', parents: 'For parents', back: 'Back', resume: 'Resume',
     map: 'Level map', next: 'Next level', replay: 'Play again', restart: 'Restart level', paused: 'Paused',
     levelNames: ['Green Meadow', 'Mushroom Forest', 'Echo Cave', 'Cloud Sky', 'Owl Tower'],
@@ -130,7 +130,7 @@ const STR = {
     eventTips: { rain: 'Catch the falling carrots!', bounce: 'The ground is a trampoline!', bubbles: 'Pop the bubbles in order, smallest first!', moon: 'So light! Jump sky-high!' },
     bubblesDone: 'You counted them all!', cloverGot: 'A lucky clover!', clovers: 'Clovers', sMusic: 'Music',
     starGot: 'Rainbow star! Unstoppable!', bossIntro: 'Professor Hoot: answer three questions to go home!', bossHit: ['Hoo! Correct!', 'Oh my, right again!'], bossDone: 'Professor Hoot gives up!',
-    wardrobe: 'Scarves', wardrobeTip: 'Find more clovers to unlock new scarves!', needClovers: '{n} more', totalClovers: 'Clovers {n} / 15',
+    wardrobe: 'Characters', pickHero: 'Pick your friend', heroNames: ['Bubu', 'Mimi', 'Maple', 'Dumpling'], scarfTitle: 'Scarves', wardrobeTip: 'Find more clovers to unlock new scarves!', needClovers: '{n} more', totalClovers: 'Clovers {n} / 15',
     studio: '← Btuu Studio',
   },
 };
@@ -1725,9 +1725,19 @@ function drawShadow(cx, feetY, w) {
   }
 }
 
+// Playable friends. Same size, same physics; only the looks differ.
+const HEROES = [
+  { id: 'bunny', emoji: '🐰', fur: '#ffffff', furS: '#e6e1f3', belly: '#fff5e4', inner: '#ffb1c8', ears: 'long', tail: 'puff', nose: '#ff6f9c', footA: '#f2d9cf', footB: '#ffe6da' },
+  { id: 'cat', emoji: '🐱', fur: '#c3cde0', furS: '#a3b0c9', belly: '#f6f8fd', inner: '#ffb1c8', ears: 'point', tail: 'long', nose: '#ff8fb0', footA: '#e9edf6', footB: '#f6f8fd', mark: '#8593ad', leaf: ['#ffd95a', '#f0b429'] },
+  { id: 'fox', emoji: '🦊', fur: '#f98a3c', furS: '#e36d27', belly: '#fff5e4', inner: '#5d4037', ears: 'point', tall: 1, tail: 'bushy', nose: '#3e2723', footA: '#5d4037', footB: '#6d4c41', arm: '#6d4c41', muzzle: '#fff5e4', leaf: ['#ff7a59', '#e04e39'] },
+  { id: 'panda', emoji: '🐼', fur: '#ffffff', furS: '#e4e6ee', belly: '#ffffff', inner: '#3b3238', ears: 'round', tail: 'nub', nose: '#3b3238', footA: '#3b3238', footB: '#4a4047', arm: '#4a4047', dark: '#3b3238', patch: 1, leaf: ['#8bd65a', '#5cab3a'] },
+];
+const heroOf = i => HEROES[i] || HEROES[0];
+
 function drawBunny(x, y, facing, o = {}) {
+  const H = heroOf(o.hero !== undefined ? o.hero : settings.hero);
   const t = o.t !== undefined ? o.t : time, run = o.run || 0, sq = o.squash || 0, air = !!o.air, vy = o.vy || 0, glide = !!o.glide, mood = o.mood || '';
-  const fur = '#ffffff', furS = '#e6e1f3', pink = '#ffb1c8';
+  const fur = H.fur, furS = H.furS, pink = H.inner, long = H.ears === 'long';
   ctx.save(); ctx.translate(x, y); if (o.scale) ctx.scale(o.scale, o.scale);
   ctx.scale(facing * (1 + sq * 0.2), 1 - sq * 0.2);
   if (o.star) { // rainbow star: a glowing halo with little stars in orbit
@@ -1743,22 +1753,52 @@ function drawBunny(x, y, facing, o = {}) {
   if (glide) { const fl = Math.sin(t * 1.5) * 0.5; e1 = -1.42 + fl; e2 = 1.42 - fl; }
   else if (air) { const k = clamp(vy * 0.05, -0.5, 0.55); e1 = -0.55 + k; e2 = -0.2 + k; }
   else { const fl = Math.sin(cyc * 2) * run * 0.09; e1 = -0.3 - run * 0.5 + sway + fl; e2 = 0.1 - run * 0.42 + sway - fl; }
-  const ear = (bx, by, ang, back) => { ctx.save(); ctx.translate(bx, by + bob); ctx.rotate(ang); ell(0, -14, 6.2, 16, back ? furS : fur, INK); ell(0.4, -13, 2.7, 11, pink); ctx.restore(); };
-  if (glide) ell(4, -72 + bob, 27, 5, 'rgba(255,255,255,.4)');
-  ear(-2, -56, e1, true); ear(9, -57, e2, false);
+  if (long) {
+    const ear = (bx, by, ang, back) => { ctx.save(); ctx.translate(bx, by + bob); ctx.rotate(ang); ell(0, -14, 6.2, 16, back ? furS : fur, INK); ell(0.4, -13, 2.7, 11, pink); ctx.restore(); };
+    if (glide) ell(4, -72 + bob, 27, 5, 'rgba(255,255,255,.4)');
+    ear(-2, -56, e1, true); ear(9, -57, e2, false);
+  } else {
+    // short ears only twitch; these friends glide under a big leaf instead
+    const tw = glide ? Math.sin(t * 1.5) * 0.12 : air ? clamp(vy * 0.02, -0.2, 0.2) : sway * 1.4 - run * 0.12;
+    const ear = (bx, by, ang, back) => {
+      ctx.save(); ctx.translate(bx, by + bob); ctx.rotate(ang);
+      if (H.ears === 'round') ell(0, -3, 7, 6.6, H.dark, INK, 2.2);
+      else {
+        const h = H.tall ? 19 : 15;
+        ctx.beginPath(); ctx.moveTo(-7, 3); ctx.quadraticCurveTo(-5.5, -h * 0.7, 0.5, -h); ctx.quadraticCurveTo(6, -h * 0.6, 7.5, 3); ctx.closePath();
+        ctx.fillStyle = back ? furS : fur; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(-3.2, 1); ctx.quadraticCurveTo(-2.4, -h * 0.55, 0.5, -h + 4.5); ctx.quadraticCurveTo(3.2, -h * 0.5, 4, 1); ctx.closePath(); ctx.fillStyle = pink; ctx.fill();
+      }
+      ctx.restore();
+    };
+    ear(-6, -55, -0.42 + tw, true); ear(12, -57, 0.3 + tw, false);
+  }
   // --- feet ---
   let f1, f2;
   if (air) { if (vy < 0) { f1 = [-9, -2, 0.55]; f2 = [3, 0, 0.4]; } else { f1 = [-3, -5, -0.3]; f2 = [10, -6, -0.45]; } }
   else if (run > 0.1) { const a = cyc; f1 = [-4 + Math.cos(a) * 9 * run, -3 - Math.max(0, Math.sin(a)) * 6 * run, Math.sin(a) * 0.3]; f2 = [3 - Math.cos(a) * 9 * run, -3 - Math.max(0, -Math.sin(a)) * 6 * run, -Math.sin(a) * 0.3]; }
   else { f1 = [-7, -3, 0]; f2 = [8, -3, 0]; }
   const foot = (f, c) => { ctx.save(); ctx.translate(f[0], f[1]); ctx.rotate(f[2]); ell(1, 0, 9, 5, c, INK, 2.2); ctx.restore(); };
-  foot(f1, '#f2d9cf');
+  foot(f1, H.footA);
   // --- tail, body ---
-  ell(-15, -15 + bob, 6.5, 6.5, fur, INK, 2.2);
+  if (H.tail === 'puff') ell(-15, -15 + bob, 6.5, 6.5, fur, INK, 2.2);
+  else if (H.tail === 'nub') ell(-14.5, -13 + bob, 5.2, 5.2, H.dark, INK, 2.2);
+  else if (H.tail === 'long') {
+    const wv = Math.sin(t * 0.11) * 3 + (air ? clamp(vy, -6, 6) * 0.7 : 0) - run * 4;
+    const tp = w => { ctx.beginPath(); ctx.moveTo(-12, -9 + bob); ctx.bezierCurveTo(-26, -6 + bob, -29 - run * 3, -22 + bob + wv * 0.5, -22 - run * 5, -33 + bob + wv); ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.stroke(); };
+    ctx.strokeStyle = INK; tp(10.5); ctx.strokeStyle = fur; tp(6);
+    ell(-22 - run * 5, -33 + bob + wv, 3.4, 3.4, H.mark);
+  } else {
+    const wv = Math.sin(t * 0.1) * 0.1 + (air ? clamp(vy * 0.03, -0.3, 0.3) : 0) - run * 0.35;
+    ctx.save(); ctx.translate(-12, -11 + bob); ctx.rotate(-0.85 + wv);
+    ell(0, -13, 8.5, 15, fur, INK, 2.3);
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, -13, 8.5, 15, 0, 0, TAU); ctx.clip(); ell(0, -27, 10, 9, H.muzzle); ctx.restore();
+    ell(0, -13, 8.5, 15, null, INK, 2.3); ctx.restore();
+  }
   ctx.save(); ctx.beginPath(); ctx.ellipse(-1, -20 + bob, 14, 16.5, 0, 0, TAU); ctx.fillStyle = fur; ctx.fill(); ctx.clip();
-  ell(-9, -12 + bob, 11, 15, furS); ell(3, -16 + bob, 8, 9.5, '#fff5e4'); ctx.restore();
+  ell(-9, -12 + bob, 11, 15, furS); ell(3, -16 + bob, 8, 9.5, H.belly); ctx.restore();
   ell(-1, -20 + bob, 14, 16.5, null, INK);
-  foot(f2, '#ffe6da');
+  foot(f2, H.footB);
   // --- scarf ---
   const sc = scarfFill(o.scarf !== undefined ? o.scarf : (settings.scarf || 0));
   const fl = Math.sin(t * 0.3) * (1.5 + run * 3), len = 12 + run * 7 + (air ? 4 : 0), dy = air ? clamp(-vy * 0.5, -7, 7) : 0;
@@ -1767,19 +1807,38 @@ function drawBunny(x, y, facing, o = {}) {
   ctx.fillStyle = sc; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke();
   // --- arm ---
   const sw = air ? (vy < 0 ? -1.1 : 0.9) : Math.sin(cyc) * run * 0.8;
-  ctx.save(); ctx.translate(5, -29 + bob); ctx.rotate(sw); ell(1.5, 6, 4.3, 6.5, fur, INK, 2); ctx.restore();
+  const leaf = glide && !long;
+  if (leaf) { // leaf glider held overhead
+    const fl2 = Math.sin(t * 1.5) * 0.07;
+    ctx.save(); ctx.translate(6, -85 + bob); ctx.rotate(fl2); ctx.scale(1.18, 1.18);
+    ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(1, 5); ctx.lineTo(2, 38); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-30, 5); ctx.quadraticCurveTo(-18, -15, 2, -13); ctx.quadraticCurveTo(24, -13, 33, 3); ctx.quadraticCurveTo(14, -1, 1, 6); ctx.quadraticCurveTo(-14, 0, -30, 5); ctx.closePath();
+    ctx.fillStyle = lg(0, -13, 0, 6, [0, H.leaf[0]], [1, H.leaf[1]]); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(1, 4); ctx.lineTo(1, -11); ctx.moveTo(1, -2); ctx.lineTo(-13, -6); ctx.moveTo(1, -4); ctx.lineTo(16, -7); ctx.stroke();
+    ctx.restore();
+  }
+  ctx.save(); ctx.translate(5, -29 + bob); ctx.rotate(leaf ? 2.75 : sw); ell(1.5, 6, 4.3, 6.5, H.arm || fur, INK, 2); ctx.restore();
   rr(-10, -38 + bob, 25, 7.5, 3.7); ctx.fillStyle = sc; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 1.8; ctx.stroke();
   // --- head ---
   ctx.save(); ctx.beginPath(); ctx.ellipse(4, -46 + bob, 16, 14.5, 0, 0, TAU); ctx.fillStyle = fur; ctx.fill(); ctx.clip(); ell(-6, -40 + bob, 12, 12, furS); ctx.restore();
+  if (H.muzzle || H.mark) { // fox: pale muzzle; kitten: forehead stripes
+    ctx.save(); ctx.beginPath(); ctx.ellipse(4, -46 + bob, 16, 14.5, 0, 0, TAU); ctx.clip();
+    if (H.muzzle) ell(15, -37.5 + bob, 12, 8.5, H.muzzle);
+    if (H.mark && !H.muzzle) { ctx.strokeStyle = H.mark; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.beginPath(); for (const k of [-5, 0, 5]) { ctx.moveTo(3 + k, -61 + bob); ctx.lineTo(3.5 + k * 0.8, -55.5 + bob + Math.abs(k) * 0.3); } ctx.stroke(); }
+    ctx.restore();
+  }
   ell(4, -46 + bob, 16, 14.5, null, INK);
   ell(8.5, -40.5 + bob, 4.4, 2.6, 'rgba(255,128,165,.5)');
   const ex = 11, ey = -47.5 + bob;
-  ctx.strokeStyle = '#2d1b14'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  if (H.patch) { ctx.save(); ctx.translate(ex - 0.5, ey + 0.5); ctx.rotate(0.35); ell(0, 0, 5.4, 7, H.dark); ctx.restore(); }
+  if (H.id === 'cat') { ctx.strokeStyle = 'rgba(74,52,42,.55)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(4.5, -42 + bob); ctx.lineTo(-3, -43.5 + bob); ctx.moveTo(4.5, -40 + bob); ctx.lineTo(-3, -38.5 + bob); ctx.stroke(); }
+  ctx.strokeStyle = H.patch ? '#ffffff' : '#2d1b14'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
   if (mood === 'hurt') { ctx.beginPath(); ctx.moveTo(ex - 3, ey - 3); ctx.lineTo(ex + 2, ey); ctx.lineTo(ex - 3, ey + 3); ctx.stroke(); }
   else if (mood === 'happy') { ctx.beginPath(); ctx.arc(ex, ey + 1.5, 3.4, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
   else if ((t + 37) % 190 > 183) { ctx.beginPath(); ctx.moveTo(ex - 3, ey); ctx.lineTo(ex + 3, ey); ctx.stroke(); }
+  else if (H.patch) { ell(ex + 0.4, ey, 3, 3.6, '#ffffff'); ell(ex + 1, ey + 0.2, 1.9, 2.4, '#2d1b14'); ell(ex + 1.6, ey - 1, 0.8, 0.8, '#ffffff'); }
   else { ell(ex, ey, 3.1, 4.2, '#2d1b14'); ell(ex + 1, ey - 1.5, 1.25, 1.25, '#ffffff'); ell(ex - 0.9, ey + 1.6, 0.65, 0.65, '#ffffff'); }
-  ell(19.3, -43.5 + bob, 2.1, 1.7, '#ff6f9c');
+  ell(19.3, -43.5 + bob, 2.1, 1.7, H.nose);
   ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath();
   if (mood === 'happy') ctx.arc(15.2, -40.8 + bob, 3, 0.1 * Math.PI, 0.95 * Math.PI); else ctx.arc(15.5, -41.6 + bob, 2.6, 0.2 * Math.PI, 0.85 * Math.PI);
   ctx.stroke();
@@ -2371,7 +2430,7 @@ function showMenu() {
   showOverlay(`<div class="title">
     <p class="sub">${s.subtitle}</p>
     <div><button class="big" data-act="play">▶ ${s.play}</button></div>
-    <div><button data-act="levels">🗺 ${s.levels}</button><button data-act="wardrobe">🧣 ${s.wardrobe}</button><button data-act="parents">👪 ${s.parents}</button></div>
+    <div><button data-act="levels">🗺 ${s.levels}</button><button data-act="wardrobe">${heroOf(settings.hero).emoji} ${s.wardrobe}</button><button data-act="parents">👪 ${s.parents}</button></div>
     <div><button class="ghost" data-act="lang">中文 / English</button></div>
     <p class="foot">${s.controls}<br><a href="/">${s.studio}</a> · v${VERSION}</p></div>`, true);
 }
@@ -2389,12 +2448,21 @@ function showLevels() {
 }
 function showWardrobe() {
   const s = S(), have = totalClovers();
+  const heroes = HEROES.map((h, i) => `<button class="hero ${settings.hero === i ? 'on' : ''}" data-act="hero" data-i="${i}" aria-label="${s.heroNames[i]}"><canvas data-hero="${i}" width="192" height="192"></canvas><span>${settings.hero === i ? '✔ ' : ''}${s.heroNames[i]}</span></button>`).join('');
   const items = SCARVES.map((c, i) => {
     const lock = have < SCARF_NEED[i];
     return `<button class="scarf ${settings.scarf === i ? 'on' : ''}" ${lock ? 'disabled' : `data-act="scarf" data-i="${i}"`}><i style="background:${SCARF_CSS[i]}"></i><span>${lock ? '🔒 ' + fmt(s.needClovers, { n: SCARF_NEED[i] - have }) : settings.scarf === i ? '✔' : '&nbsp;'}</span></button>`;
   }).join('');
-  showOverlay(`<div class="card"><h2>🧣 ${s.wardrobe}</h2><p class="sub">🍀 ${fmt(s.totalClovers, { n: have })} · ${s.wardrobeTip}</p>
+  showOverlay(`<div class="card wide"><h2>${heroOf(settings.hero).emoji} ${s.pickHero}</h2>
+    <div class="heroes">${heroes}</div>
+    <h3>🧣 ${s.scarfTitle}</h3><p class="sub">🍀 ${fmt(s.totalClovers, { n: have })} · ${s.wardrobeTip}</p>
     <div class="scarves">${items}</div><button class="ghost" data-act="menu">← ${s.back}</button></div>`);
+  // portraits are drawn with the game's own art code
+  overlay.querySelectorAll('canvas[data-hero]').forEach(c => {
+    const i = +c.dataset.hero, g = c.getContext('2d'), prev = ctx;
+    g.scale(2, 2); ctx = g;
+    try { drawBunny(44, 86, 1, { hero: i, t: 20, scale: 1.12, mood: settings.hero === i ? 'happy' : '' }); } finally { ctx = prev; }
+  });
 }
 function showPause() {
   if (state !== 'play') return;
@@ -2475,6 +2543,7 @@ overlay.addEventListener('click', e => {
     case 'menu': showMenu(); break;
     case 'wardrobe': showWardrobe(); break;
     case 'scarf': settings.scarf = +b.dataset.i; saveSettings(); showWardrobe(); break;
+    case 'hero': settings.hero = clamp(+b.dataset.i | 0, 0, HEROES.length - 1); saveSettings(); sfx.jump && sfx.jump(); showWardrobe(); break;
     case 'parents': showParentGate(); break;
     case 'lang': settings.lang = settings.lang === 'zh' ? 'en' : 'zh'; saveSettings(); showMenu(); break;
     case 'start': startLevel(+b.dataset.li); break;
