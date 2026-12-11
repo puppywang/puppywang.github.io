@@ -1,13 +1,15 @@
 /* Btuu Bunny: Number Hop service worker: offline play.
  * Network first, cache as the offline fallback.
  * Bump CACHE on every release so old files are dropped. */
-const CACHE = 'hop-2.0.0';
-const CORE = ['./', './index.html', './game.js?v=2.0.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
+const CACHE = 'hop-2.1.0';
+const CORE = ['./', './index.html', './game.js?v=2.1.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
 
 const ART = ['festival','props','islands','terrain','meadow','forest','cavern','clouds','tower','extras']
   .map(name => './art-v2/' + name + '.webp');
+const VOICES = ['zh','en'].flatMap(lang => ['friends','numbers','sums']
+  .map(name => './voice-v21/' + lang + '-' + name + '.js'));
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll([...CORE, ...ART])).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll([...CORE, ...ART, ...VOICES])).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -20,7 +22,7 @@ self.addEventListener('fetch', e => {
   // Network first, so players always get the newest build when online; cached copy when offline.
   e.respondWith(caches.open(CACHE).then(async cache => {
     const key = req.mode === 'navigate' ? './' : req;
-    if (new URL(req.url).pathname.includes('/art-v2/')) {
+    if (/\/(art-v2|voice-v21)\//.test(new URL(req.url).pathname)) {
       const hit = await cache.match(req);
       if (hit) return hit;
     }

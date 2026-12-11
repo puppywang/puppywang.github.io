@@ -97,7 +97,20 @@
   .card .big:active {transform:translateY(4px)}
   .card .sub {font-size:17px}
   .card .hero.on {outline:3px solid #f8991a}
-  .break {min-width:360px}
+  .break {min-width:460px}
+  .break .sub {margin-bottom:10px}
+  .mixer {border-radius:23px; background:#fff; padding:7px 16px; box-shadow:0 2px 0 #ecdbb5 inset}
+  .fader {display:flex; align-items:center; gap:16px; --ink:#1177b7; color:var(--ink)}
+  .fader.sound {--ink:#bb4e23} .fader.music {--ink:#6f4bb7}
+  .fader button {width:114px; padding:8px 5px; font-size:17px; margin:5px 0; color:var(--ink); border:none;
+    box-shadow:0 3px 0 #a1cfe8; background:#e0f5ff}
+  .fader.sound button {background:#ffefdd;box-shadow:0 3px 0 #f4c4a4}
+  .fader.music button {background:#f2eaff;box-shadow:0 3px 0 #d5c3fb}
+  .fader button:disabled {opacity:.66;transform:none}
+  .fader input {flex:1; cursor:pointer; height:34px; accent-color:var(--ink); touch-action:none}
+  .fader output {width:56px; text-align:right; font-weight:900; font-size:17px; font-variant-numeric:tabular-nums}
+  .mix-tip {font-size:15px; color:#506481; margin:8px auto 5px}
+  #hud-buttons.speaking button[data-act=voice] {background:#11669e;box-shadow:0 0 0 5px #85edff80,0 3px 0 #183169}
   .break .big {min-width:280px; margin-bottom:17px}
   .tally {display:grid;grid-template-columns:repeat(4,1fr);gap:9px; margin-top:6px}
   .tally div {border-radius:16px;padding:10px 13px;background:#fff1c6;min-width:90px;font-size:15px;font-weight:800;color:#984a12}
@@ -142,7 +155,7 @@
   <div id="overlay"></div>
 </div>
 <div id="rotate"><div class="phone">📱</div><div>请把手机横过来玩</div><div>Turn your phone sideways to play</div></div>
-<script src="game.js?v=2.0.0"></script>
+<script src="game.js?v=2.1.0"></script>
 <script>
   // Offline play + "Add to Home Screen". Skipped on file:// and old browsers.
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
