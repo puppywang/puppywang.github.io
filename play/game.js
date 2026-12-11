@@ -5,7 +5,7 @@
 'use strict';
 
 // ====================== constants ======================
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 const T = 48, VW = 1024, VH = 576, ROWS = 12, GY = 10;
 const GLIDE_V = 1.6, GLIDE_T = 36; // ear glide: capped fall speed, frames per jump
 const RAINBOW = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#ab47bc'];
@@ -763,7 +763,17 @@ setInterval(musicTick,55);
 // whole soundtrack. One character gets the floor; rewards never cut off a quiz.
 const voiceBanks = new Map(), voiceClips = new Map();
 let dialogue = null, lastPraise = -1, lastTry = 0;
-function bankFor(id) {
+const voiceBanksFor = lang => lang==='zh'
+  ? ['friends','numbers','sums','more','less','missing']
+  : ['friends','numbers','sums'];
+const bankPath = (lang,bank) => (lang==='zh'?'voice-v22/':'voice-v21/')+lang+'-'+bank+'.js';
+function bankFor(id,lang=settings.lang) {
+  if (lang==='zh') {
+    if (id==='unknown') return 'friends';
+    if (/^add\d/.test(id)) return 'more';
+    if (/^sub\d/.test(id)) return 'less';
+    if (/^to\d/.test(id)) return 'missing';
+  }
   if (/^[ams]\d+\./.test(id)) return 'sums';
   if (/^(n\d|add\d|sub\d|plus|minus|total|missing|unknown|forward|back|up\d|down\d)/.test(id)) return 'numbers';
   return 'friends';
@@ -780,7 +790,7 @@ function loadBank(lang, bank) {
         else { voiceBanks.delete(name); reject(Error('Voice pack unavailable: '+name)); }
       }
       tag.onload=()=>finish(true); tag.onerror=()=>finish(false);
-      tag.src='voice-v21/'+name+'.js'; document.head.append(tag);
+      tag.src=bankPath(lang,bank); document.head.append(tag);
     });
     voiceBanks.set(name,loading);
   }
@@ -788,13 +798,13 @@ function loadBank(lang, bank) {
 }
 function warmVoice(numbers=false) {
   if (!levelOf('voice') || document.hidden) return;
-  for (const name of numbers ? ['friends','numbers','sums'] : ['friends'])
+  for (const name of numbers ? voiceBanksFor(settings.lang) : ['friends'])
     loadBank(settings.lang,name).catch(()=>{});
 }
 async function clipFor(lang,id) {
   const key=lang+':'+id;
   if (voiceClips.has(key)) return voiceClips.get(key);
-  const pack=await loadBank(lang,bankFor(id));
+  const pack=await loadBank(lang,bankFor(id,lang));
   const [ms,data]=pack[id];
   const bytes=Uint8Array.from(atob(data), c=>c.charCodeAt(0));
   const buffer=await actx.decodeAudioData(bytes.buffer);
@@ -856,10 +866,14 @@ async function sayLine(ids, text='', priority=1, delay=.055) {
       const s=actx.createBufferSource(), id=line.ids[i];
       s.buffer=buffer; s.connect(line.gain); line.nodes.push(s);
       // More space between spoken numbers for beginning readers.
-      const pace=/^(n\d|[ams]\d+\.|add\d|sub\d|missing|plus|minus|total)/.test(id) ? .965:1;
+      const pace=line.lang==='zh' ? 1 : /^(n\d|[ams]\d+\.|add\d|sub\d|missing|plus|minus|total)/.test(id) ? .965:1;
       s.playbackRate.value=pace;
       s.start(when,offset,duration);
-      when+=duration/pace+(/^(try|owl|pattern)/.test(id) ? .135:/^n/.test(id) ? .065:.086);
+      // Use the natural phrasing of the new recordings. A sequence needs
+      // more counting space than the seam between an operand and a clause.
+      const join=line.lang==='zh' && /^n\d/.test(id) && /^(add|sub|to)\d/.test(line.ids[i+1]);
+      const gap=join ? .025 : /^(try|owl|pattern)/.test(id) ? .14 : /^n/.test(id) ? .08 : .086;
+      when+=duration/pace+gap;
     });
     line.nodes.at(-1).onended=()=>{ if (dialogue===line) stopVoice(); };
   } catch { if (line===dialogue) backupVoice(line); }
@@ -870,10 +884,12 @@ function quizLines(q) {
     case 'add': case 'sub': {
       const plus=q.kind==='add';
       if ((plus?a+b:a)<=10) return [(plus?'a':'s')+a+'.'+b];
-      if (b<=20) return ['n'+a,q.kind+b];
+      if (settings.lang==='zh' || b<=20) return ['n'+a,q.kind+b];
       return ['n'+a,plus?'plus':'minus','n'+b,'total'];
     }
-    case 'missing': return c<=10?['m'+a+'.'+c]:['n'+a,'missing','n'+c];
+    case 'missing':
+      if (c<=10) return ['m'+a+'.'+c];
+      return settings.lang==='zh'?['n'+a,'to'+c]:['n'+a,'missing','n'+c];
     case 'pattern':
       if (q.tokens[0].t==='sh') return ['shapes'];
       return ['pattern',...q.tokens.filter(t=>t.t!=='op').map(t=>t.t==='n'?'n'+t.v:'unknown')];
@@ -3681,7 +3697,7 @@ window.__hop = {
   get event() { return event; }, get progress() { return progress; }, get run() { return run; }, get hearts() { return hearts; }, get cine() { return cine; },
   get cameraX() { return cam.x; },
   get audioState() {
-    return {mixer, actx, dialogue, step:music.step, quizLines, clueLine, bankFor};
+    return {mixer, actx, dialogue, step:music.step, quizLines, clueLine, bankFor, bankPath, voiceBanksFor};
   },
   keys, showLevels, showMenu, showWardrobe, get spriteCount() { return sprites.size; },
   pressJump() { jumpQueued = true; },
