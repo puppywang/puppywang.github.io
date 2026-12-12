@@ -5,7 +5,10 @@
 'use strict';
 
 // ====================== constants ======================
-const VERSION = '2.2.0';
+const VERSION = '3.0.0';
+const VOYAGE = ['compare','place','clock','share','shop'];
+const TOPICS = ['add','sub','pattern','shape',...VOYAGE];
+const CHAPTER_SIZE=5;
 const T = 48, VW = 1024, VH = 576, ROWS = 12, GY = 10;
 const GLIDE_V = 1.6, GLIDE_T = 36; // ear glide: capped fall speed, frames per jump
 const RAINBOW = ['#ef5350', '#ffa726', '#ffee58', '#66bb6a', '#42a5f5', '#ab47bc'];
@@ -23,18 +26,23 @@ const defaultSettings = () => ({
   lang: /^zh/i.test(navigator.language || '') ? 'zh' : 'en',
   voice: true, sound: true, music: true, maxNum: 100,
   voiceLevel: 95, soundLevel: 70, musicLevel: 50,
-  topics: { add: true, sub: true, pattern: true, shape: true },
+  topics: Object.fromEntries(TOPICS.map(k=>[k,true])),
   sessionMin: 20, unlockAll: false, scarf: 0, hero: 0,
 });
-const defaultProgress = () => ({ unlocked: 1, stars: [0, 0, 0, 0, 0], diff: 1, streak: 0, miss: 0, stats: {}, clovers: [0, 0, 0, 0, 0] });
+const defaultProgress = () => ({ unlocked: 1, voyage: 1, chapter: 0, stars: Array(10).fill(0), diff: 1, streak: 0, miss: 0, stats: {}, clovers: Array(10).fill(0) });
 function loadJSON(k, def) {
   try { const v = JSON.parse(localStorage.getItem(k)); return v ? Object.assign(def(), v) : def(); }
   catch (e) { return def(); }
 }
 function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 let settings = loadJSON(LS_SET, defaultSettings);
-settings.topics = Object.assign(defaultSettings().topics, settings.topics);
+// Preserve a parent's deliberately narrow subject list on upgrade.
+const priorTopics=settings.topics || {};
+const restricted=Object.values(priorTopics).includes(false);
+settings.topics=Object.fromEntries(TOPICS.map(k=>[k,priorTopics[k] ?? !restricted]));
+if(!TOPICS.some(k=>settings.topics[k])) settings.topics.add=true;
 let progress = loadJSON(LS_PROG, defaultProgress);
+for(const key of ['clovers','stars']) progress[key]=Array.from({length:10},(_,i)=>progress[key]?.[i]||0);
 const saveSettings = () => saveJSON(LS_SET, settings);
 const saveProgress = () => saveJSON(LS_PROG, progress);
 
@@ -44,8 +52,10 @@ const STR = {
     title: '布兔数学跳跳乐', subtitle: '跑一跑、跳一跳、算一算，帮布布和朋友们回到胡萝卜小屋！',
     play: '开始冒险', levels: '选择关卡', parents: '家长设置', back: '返回', resume: '继续游戏',
     map: '关卡地图', next: '下一关', replay: '再玩一次', restart: '重新开始本关', paused: '暂停中',
-    levelNames: ['青青草地', '蘑菇森林', '回声山洞', '云朵天空', '猫头鹰高塔'],
-    levelTags: ['加法 · 图形', '减法 · 规律', '找规律', '认图形', '综合挑战'],
+    levelNames: ['青青草地', '蘑菇森林', '回声山洞', '云朵天空', '猫头鹰高塔','珊瑚灯塔','竹林列车','钟楼小镇','饼干工坊','星灯夜市'],
+    chapters:['花园奇旅','星灯群岛'], drill:'专项练习', drillIntro:'选一个主题，玩三道题', drillDone:'练习完成！',
+    topicNames:['加法','减法','找规律','认图形','比大小','十位与个位','认钟表','分饼干','购物找零'],
+    levelTags: ['加法 · 图形', '减法 · 规律', '找规律', '认图形', '综合挑战','比大小','十位与个位','认钟表','分饼干','购物找零'],
     locked: '还没解锁',
     pAdd: '算一算，问号是几？', pMissing: '方框里应该填几？', pPatNum: '找规律：问号是几？',
     pPatShape: '找规律：问号处是什么？', pShapeId: '哪一个是{name}？', pShapeSides: '这个图形有几条边？',
@@ -80,19 +90,21 @@ const STR = {
     report: '学习报告', rTopic: '内容', rTotal: '题数', rFirst: '一次答对率', save: '保存',
     repeatVoice: '再听一遍', pause: '暂停', resetDone: '进度已清除', diff: '当前难度',
     controls: '← → 移动 · 空格 / ↑ 跳跃 · 空中按住跳跃键滑翔 · Esc 暂停',
-    eventNames: { rain: '胡萝卜雨！', bounce: '蹦蹦时刻！', bubbles: '数字泡泡！', moon: '月球漫步！' },
-    eventTips: { rain: '快接住天上掉下来的胡萝卜！', bounce: '地面变成蹦蹦床啦！', bubbles: '从小到大，按顺序碰泡泡！', moon: '身体轻飘飘，跳得好高！' },
+    eventNames: { pair:'花灯凑十', rain: '胡萝卜雨！', bounce: '蹦蹦时刻！', bubbles: '数字泡泡！', moon: '月球漫步！' },
+    eventTips: { pair:'碰一碰或点选花灯，两个数凑成十！', rain: '快接住天上掉下来的胡萝卜！', bounce: '地面变成蹦蹦床啦！', bubbles: '从小到大，按顺序碰泡泡！', moon: '身体轻飘飘，跳得好高！' },
     bubblesDone: '全都数对啦！', cloverGot: '找到四叶草！', clovers: '四叶草', sMusic: '背景音乐',
     starGot: '彩虹星星！无敌啦！', bossIntro: '猫头鹰教授：答对三道题，才能回家哦！', bossHit: ['咕咕！答对了！', '哎呀，又对了！'], bossDone: '教授认输啦！',
-    wardrobe: '角色', pickHero: '选一个小伙伴', heroNames: ['布布', '咪咪', '小枫', '汤圆'], scarfTitle: '围巾', wardrobeTip: '找到更多四叶草，解锁新围巾！', needClovers: '还差 {n} 片', totalClovers: '四叶草 {n} / 15',
+    wardrobe: '角色', pickHero: '选一个小伙伴', heroNames: ['布布', '咪咪', '小枫', '汤圆'], scarfTitle: '围巾', wardrobeTip: '找到更多四叶草，解锁新围巾！', needClovers: '还差 {n} 片', totalClovers: '四叶草 {n} / 30',
     studio: '← Btuu Studio 布兔游戏工作室',
   },
   en: {
     title: 'Btuu Bunny: Number Hop', subtitle: 'Run, jump and think — help Bubu and friends get home to the Carrot Cottage!',
     play: 'Start adventure', levels: 'Choose level', parents: 'For parents', back: 'Back', resume: 'Resume',
     map: 'Level map', next: 'Next level', replay: 'Play again', restart: 'Restart level', paused: 'Paused',
-    levelNames: ['Green Meadow', 'Mushroom Forest', 'Echo Cave', 'Cloud Sky', 'Owl Tower'],
-    levelTags: ['Addition · Shapes', 'Subtraction · Patterns', 'Patterns', 'Shapes', 'Mixed challenge'],
+    levelNames: ['Green Meadow', 'Mushroom Forest', 'Echo Cave', 'Cloud Sky', 'Owl Tower','Coral Bay','Bamboo Rail','Clock Town','Cookie Mill','Lantern Fair'],
+    chapters:['Garden Trail','Lantern Isles'], drill:'Practice',drillIntro:'Pick a topic for three questions',drillDone:'Practice complete!',
+    topicNames:['Addition','Subtraction','Patterns','Shapes','Compare','Place value','Clocks','Sharing','Shopping'],
+    levelTags: ['Addition · Shapes', 'Subtraction · Patterns', 'Patterns', 'Shapes', 'Mixed challenge','Compare','Place value','Clocks','Sharing','Shopping'],
     locked: 'Locked',
     pAdd: 'What number is the "?"', pMissing: 'What number goes in the box?', pPatNum: 'Find the pattern: what is "?"',
     pPatShape: 'Find the pattern: what goes in "?"', pShapeId: 'Which one is the {name}?',
@@ -127,11 +139,11 @@ const STR = {
     report: 'Learning report', rTopic: 'Topic', rTotal: 'Questions', rFirst: 'First-try correct', save: 'Save',
     repeatVoice: 'Hear again', pause: 'Pause', resetDone: 'Progress cleared', diff: 'Current difficulty',
     controls: '← → move · Space / ↑ jump · hold jump in the air to glide · Esc pause',
-    eventNames: { rain: 'Carrot Rain!', bounce: 'Bouncy Time!', bubbles: 'Number Bubbles!', moon: 'Moon Walk!' },
-    eventTips: { rain: 'Catch the falling carrots!', bounce: 'The ground is a trampoline!', bubbles: 'Pop the bubbles in order, smallest first!', moon: 'So light! Jump sky-high!' },
+    eventNames: { pair:'Make ten!', rain: 'Carrot Rain!', bounce: 'Bouncy Time!', bubbles: 'Number Bubbles!', moon: 'Moon Walk!' },
+    eventTips: { pair:'Tap or touch a lantern to make ten!', rain: 'Catch the falling carrots!', bounce: 'The ground is a trampoline!', bubbles: 'Pop the bubbles in order, smallest first!', moon: 'So light! Jump sky-high!' },
     bubblesDone: 'You counted them all!', cloverGot: 'A lucky clover!', clovers: 'Clovers', sMusic: 'Music',
     starGot: 'Rainbow star! Unstoppable!', bossIntro: 'Professor Hoot: answer three questions to go home!', bossHit: ['Hoo! Correct!', 'Oh my, right again!'], bossDone: 'Professor Hoot gives up!',
-    wardrobe: 'Characters', pickHero: 'Pick your friend', heroNames: ['Bubu', 'Mimi', 'Maple', 'Dumpling'], scarfTitle: 'Scarves', wardrobeTip: 'Find more clovers to unlock new scarves!', needClovers: '{n} more', totalClovers: 'Clovers {n} / 15',
+    wardrobe: 'Characters', pickHero: 'Pick your friend', heroNames: ['Bubu', 'Mimi', 'Maple', 'Dumpling'], scarfTitle: 'Scarves', wardrobeTip: 'Find more clovers to unlock new scarves!', needClovers: '{n} more', totalClovers: 'Clovers {n} / 30',
     studio: '← Btuu Studio',
   },
 };
@@ -221,16 +233,21 @@ function subHint(a, b) {
   return { text: fmt(s.hSubSmall, { a, b }), line: { pts: [a, a - b], labels: [jump(-1, b)] } };
 }
 
-const TOPIC_OF = { add: 'add', missing: 'add', sub: 'sub', pattern: 'pattern', shape: 'shape' };
+const TOPIC_OF = { add: 'add', missing: 'add', sub: 'sub', pattern: 'pattern', shape: 'shape', ...Object.fromEntries(VOYAGE.map(k=>[k,k])) };
 function resolveKind(k) {
-  let en = Object.keys(settings.topics).filter(t => settings.topics[t]);
+  let en = TOPICS.filter(t=>settings.topics[t]);
+  if (k==='mix' && lv) {
+    const local=en.filter(t=>VOYAGE.includes(t)===(lv.li>=CHAPTER_SIZE));
+    if (local.length) en=local;
+  }
   if (!en.length) en = ['add', 'sub', 'pattern', 'shape'];
   if (k === 'mix') k = pick(en.concat(en.includes('add') ? ['missing'] : []));
   if (!en.includes(TOPIC_OF[k])) k = pick(en);
   return k;
 }
 
-function makeQuestion(kind, d) {
+function makeQuestion(kind, d, variant=null) {
+  if (VOYAGE.includes(kind)) return voyageQuestion(kind,d,variant);
   const s = S(), names = SHAPE_NAME[settings.lang];
   let q;
   switch (kind) {
@@ -336,6 +353,99 @@ function shapeCount(d) {
   const name = SHAPE_NAME[settings.lang][target];
   return { target, prompt: fmt(s.pShapeCount, { name }), tokens: shuffle(items), ...numChoices(k, [], true), hint: { text: s.hCount } };
 }
+// Each scene has a single mathematical model for its drawing, choices and review.
+function clockLabel(t) {
+  t=(t+720)%720;
+  return (Math.floor(t/60)||12)+':'+String(t%60).padStart(2,'0');
+}
+function voyageQuestion(kind,d,variant) {
+  const zh=settings.lang==='zh', local=(a,b)=>zh?a:b;
+  const limit=Math.min(settings.maxNum,[0,20,50,100][d]);
+  function card(voice,model,prompt,hint,label,choices) {
+    const answerLabel=String(choices.answers[choices.correct].v);
+    return {kind,topic:kind,voice,model,prompt,say:prompt,tokens:[],hint:{text:hint},label,answerLabel,...choices};
+  }
+  if(kind==='compare'){
+    const sum=settings.topics.add && (variant==='compareSum'||(!variant && d>1 && R(0,1)));
+    const left=R(sum?2:1,limit-1),a=sum?R(1,left-1):left,b=left-a;
+    const right=clamp(left+R(-1,1)*R(1,d===1?5:10),0,limit);
+    const expr=sum?a+' + '+b:String(a);
+    return card(sum?'compareSum':'compare',{a,b,right,expr},
+      sum?local('先算左边，再选符号','Add first, then pick a sign'):local('中间应该放哪个符号？','Which sign fits?'),
+      local('开口朝大数，一样大就用等号','Open toward the bigger number. Use = for a tie.'),
+      expr+'  ?  '+right,{answers:['＜','=','＞'].map(TX),correct:1+Math.sign(left-right)});
+  }
+  if(kind==='place'){
+    const n=R(10,Math.min(99,limit)),tens=Math.floor(n/10),ones=n%10;
+    const mode=variant||(d===1?'blocks':pick(['tens','ones','blocks']));
+    if(mode==='blocks') return card(mode,{n,tens,ones},local('这些积木表示多少？','How many blocks?'),
+      local('一长条是十，一个小方块是一','One bar is ten. One cube is one.'),
+      local(tens+' 个十和 '+ones+' 个一',tens+' tens + '+ones+' ones'),numChoices(n,[tens+ones,ones*10+tens],true));
+    const ten=mode==='tens',name=ten?local('十位','tens'):local('个位','ones'),val=ten?tens:ones;
+    const other=shuffle([...Array(10).keys()].filter(v=>v!==val));
+    return card(mode,{n,tens,ones},local(name+'上的数字是几？','Find the '+name+' digit'),
+      ten?local('从右边数，第二位是十位','Count two places from the right.'):local('最右边是个位','Look at the last digit on the right.'),
+      local(n+' 的'+name,name+' digit in '+n),numChoices(val,[ten?ones:tens,...other]));
+  }
+  if(kind==='clock'){
+    const later=variant==='later'||(!variant && d===3 && R(0,1));
+    const t=R(0,11)*60+(d===1?0:d===2?R(0,1)*30:R(0,3)*15);
+    const ans=t+(later?30:0);
+    const times=shuffle([ans,ans+pick([-60,60]),ans+(later?-30:30)]);
+    return card(later?'later':'clock',{t},later?local('半小时后是几点？','What time in half an hour?'):local('现在是几点？','What time is it?'),
+      later?local('长针再走半圈，短针也向前走','Move the long hand half a turn forward.'):local('短针看小时，长针一大格是 5 分钟','Short hand for hours. Each big step is 5 minutes.'),
+      later?clockLabel(t)+local(' 再过半小时',' + 30 min'):local('读钟面 ','Read clock ')+clockLabel(t),
+      {answers:times.map(x=>TX(clockLabel(x))),correct:times.indexOf(ans)});
+  }
+  if(kind==='share'){
+    const count=R(2,d===1?2:d===2?3:4),each=R(2,d===1?4:5),total=count*each;
+    const share=variant==='share'||(!variant && d>1 && R(0,1));
+    return card(share?'share':'groups',{count,each,total},
+      share?local(total+' 块饼干分给 '+count+' 人，每人几块？','Share '+total+' cookies among '+count+'. How many each?'):local('一共有几块饼干？','How many cookies in all?'),
+      share?local('每人一块，一轮一轮地分','Give one to each friend, then repeat.'):local('每盘一样多，一盘一盘加起来','Count the same amount for every plate.'),
+      share?total+' ÷ '+count+' = ?':Array(count).fill(each).join(' + ')+' = ?',
+      numChoices(share?each:total,[share?count:each],true));
+  }
+  if(variant==='change'||(!variant && d>1 && R(0,1))){
+    const paid=pick([10,20,50,100].filter(x=>x<=limit)),price=R(Math.ceil(paid*.3),paid-1);
+    return card('change',{paid,price},local('买一盏灯笼，应找回多少？','How much change for one lantern?'),
+      local('用付的钱减去灯笼的价钱','Subtract the price from the amount paid.'),
+      paid+' − '+price+' = ?',numChoices(paid-price,[price],true));
+  }
+  const coins=[],n=R(2,Math.min(d+2,4));
+  let total=0;
+  for(let i=0;i<n;i++){
+    const value=pick([1,2,5,10].filter(x=>x<=limit-total-(n-i-1)));
+    coins.push(value);total+=value;
+  }
+  coins.sort((a,b)=>b-a);
+  return card('coins',{coins},local('金币加起来值多少？','How much are these coins worth?'),
+    local('看金币上的数，从最大的开始加','Add the values, starting with the biggest.'),
+    coins.join(' + ')+' = ?',numChoices(total,[n,total-coins.at(-1)],true));
+}
+
+function questionFor(ch){
+  let kind=resolveKind(ch.kind);
+  if(ch.type==='boss' && lv.li>=CHAPTER_SIZE){
+    const pool=VOYAGE.filter(k=>settings.topics[k] && !ch.reviewed?.includes(k));
+    if(pool.length) kind=pick(pool);
+    (ch.reviewed??=[]).push(kind);
+  }
+  const seen=run.results.filter(r=>r.topic===kind);
+  const d=VOYAGE.includes(kind)?Math.min(progress.diff,1+seen.length+(ch.type==='boss'?1:0)):progress.diff;
+  let variant=kind===ch.kind?ch.variant:null;
+  if(lv.practice && VOYAGE.includes(kind)) {
+    const steps={compare:['compare','compare','compareSum'],place:['blocks','tens','ones'],
+      clock:['clock','clock','later'],share:['groups','share','share'],shop:['coins','coins','change']};
+    variant=steps[kind][lv.challenges.indexOf(ch)];
+  }
+  let q;
+  for(let i=0;i<10;i++) {
+    q=makeQuestion(kind,d,variant);
+    if(!seen.some(r=>r.label===q.label)) break;
+  }
+  return q;
+}
 // ====================== levels ======================
 // Segment plans. ':clover' hides one of the level's three lucky clovers in that segment.
 // Safety rules: nothing that launches the bunny (shroom, fluff, bell) sits right before a pit,
@@ -347,11 +457,17 @@ const LEVELS = [
   { theme: 2, bell: 'bubbles', plan: ['garden', 'crate', 'gate:pattern', 'plat:clover', 'hop', 'bridge:pattern', 'steps', 'fluff:clover', 'lift', 'gate:shape', 'bell', 'enemy2', 'bridge:pattern', 'shroom:clover', 'fly', 'crate:star', 'hop', 'gate:missing', 'goal'] },
   { theme: 3, bell: 'moon', plan: ['garden', 'lift', 'gate:shape', 'fluff:clover', 'pitp', 'bridge:shape', 'fly', 'steps:clover', 'gate:pattern', 'bell', 'enemy', 'liftv', 'pitp', 'bridge:shape', 'crate:star', 'enemy2', 'crate:clover', 'gate:add', 'goal'] },
   { theme: 4, bell: 'bubbles', plan: ['garden', 'gate:add', 'hop', 'shroom:clover', 'bridge:sub', 'plat', 'gate:pattern', 'lift', 'enemy2', 'bell', 'bridge:shape', 'steps', 'fluff:clover', 'gate:missing', 'pit', 'crate:star', 'enemy2', 'fly', 'liftv:clover', 'bridge:sub', 'boss', 'goal'] },
+  { theme:0, scene:'laguna', bell:'pair', plan:['garden','gate:compare:compare','pier:clover','bridge:compare:compare','fly','shroom:clover','crate','gate:compare:compareSum','bell','steps','bridge:compare:compareSum','lift','crate:star','enemy2','plat:clover','gate:compare:compareSum','goal'] },
+  { theme:1, scene:'railway', bell:'rain', plan:['garden','plat:clover','gate:place:blocks','train','hop','bridge:place:blocks','liftv:clover','gate:place:tens','bell','train','bridge:place:ones','crate:star','enemy2','steps:clover','gate:place','goal'] },
+  { theme:4, scene:'clocktown', bell:'moon', plan:['garden','gate:clock:clock','liftv:clover','fly','bridge:clock:clock','lift','steps','gate:clock:clock','bell','pier:clover','bridge:clock:later','train','shroom:clover','gate:clock:later','goal'] },
+  { theme:3, scene:'bakery', bell:'bounce', plan:['garden','gate:share:groups','fluff:clover','fly','bridge:share:groups','crate:clover','lift','gate:share:share','bell','shroom:clover','bridge:share:share','steps','crate:star','hop','gate:share:share','goal'] },
+  { theme:4, scene:'lantern', bell:'pair', plan:['garden','gate:shop:coins','pier:clover','bridge:shop:coins','hop','gate:shop:change','liftv:clover','bell','bridge:shop:change','train','gate:shop:change','crate:star','enemy2','fluff:clover','bridge:shop','boss','goal'] },
 ];
 
-function buildLevel(li) {
+function buildLevel(li,practice=null) {
   const L = LEVELS[li], cols = [];
-  const lv = { li, theme: L.theme, trails: [], carrots: [], enemies: [], challenges: [], checkpoints: [], goal: null, blocks: new Map(), bumps: new Map(),
+  const plan=practice?['garden','gate:'+practice,'plat','bridge:'+practice,'gate:'+practice,'goal']:L.plan;
+  const lv = { li, practice, scene:L.scene, theme: L.theme, trails: [], carrots: [], enemies: [], challenges: [], checkpoints: [], goal: null, blocks: new Map(), bumps: new Map(),
     crates: new Map(), clovers: [], shrooms: [], fluffs: [], bell: null, movers: [], shots: [], owl: null };
   let x = 0;
   const ensure = n => { while (cols.length < n) cols.push(new Array(ROWS).fill('.')); };
@@ -378,7 +494,7 @@ function buildLevel(li) {
       [[0,42],[1.45,42],[2.55,143],[3.65,182],[5.2,88]],
       [[0,42],[1.2,152],[2.42,189],[3.9,172],[5.5,146]],
       [[0,42],[1.2,152],[2.42,191],[3.95,94],[5.55,42]]
-    ][li];
+    ][li%CHAPTER_SIZE];
     const flowers = layout.map(([dx,dy],i) => ({
       x: (start + (bridge ? i * 1.85 : dx)) * T,
       y: GY * T - (bridge ? 42 : dy), hit: false
@@ -386,10 +502,31 @@ function buildLevel(li) {
     lv.trails.push({flowers, bridge, count: 0});
   }
   checkpoint(2);
-  for (const step of L.plan) {
-    const [name, arg] = step.split(':');
+  for (const step of plan) {
+    const [name, arg, variant] = step.split(':');
     switch (name) {
       case 'garden': flat(12, false); trail(5.65); break;
+      case 'pier': { // three rising and falling pontoons over a safe lower path
+        const s=x; flat(16,false);
+        for(let i=0;i<3;i++){
+          const ax=(s+2+4*i)*T;
+          mover(ax,8.4*T,ax,(i===1?4.7:6.3)*T,.023);
+          lv.movers.at(-1).t=i*1.65;
+          for(let k=0;k<2;k++) carrot(s+2+4*i+k,i===1?3:5);
+        }
+        if(arg==='clover') clover(s+7,2);
+        break;
+      }
+      case 'train': { // two connected carriages run alongside the track
+        const s=x; flat(20,false);
+        for(let i=0;i<2;i++) {
+          const ax=(s+1+i*2.55)*T;
+          mover(ax,7*T,ax+12*T,7*T,.026);
+          lv.movers.at(-1).car=i+1;
+        }
+        for(let i=0;i<7;i++) carrot(s+3+i*2,5-Math.sin(i*Math.PI/6)*2);
+        break;
+      }
       case 'plat': {
         const s = x; flat(9, false);
         for (let i = 1; i <= 3; i++) { set(s + i, 7, '='); carrot(s + i, 6); }
@@ -422,7 +559,7 @@ function buildLevel(li) {
       }
       case 'bell': { // rainbow bell: a long safe stretch where the surprise event plays out
         const s = x; flat(30, false);
-        lv.bell = { x: (s + 3.5) * T, y: 8.9 * T, rung: false, type: L.bell, x0: s, x1: s + 26, swing: 0 };
+        lv.bell = { x: (s + 3.5) * T, y: 8.9 * T, rung: false, type: ((L.bell==='pair'&&!settings.topics.add)||(L.bell==='bubbles'&&!settings.topics.pattern))?'rain':L.bell, x0: s, x1: s + 26, swing: 0 };
         break;
       }
       case 'enemy': flat(10); enemy(x - 4); break;
@@ -458,14 +595,14 @@ function buildLevel(li) {
         x += 6; flat(2, false); break;
       case 'gate': {
         const s = x; flat(12, false); checkpoint(s + 1);
-        const ch = { kind: arg, type: 'gate', x0: s + 2, x1: s + 10, q: null, solved: false, attempts: 0, tiles: [], solvedT: 0, showHint: false };
+        const ch = { kind: arg, variant, type: 'gate', x0: s + 2, x1: s + 10, q: null, solved: false, attempts: 0, tiles: [], solvedT: 0, showHint: false };
         addBlocks(ch, s, [3, 5, 7]);
         for (let y = 0; y < GY; y++) { set(s + 10, y, 'G'); ch.tiles.push([s + 10, y]); }
         lv.challenges.push(ch); break;
       }
       case 'bridge': {
         const s = x; flat(9, false); checkpoint(s + 1);
-        const ch = { kind: arg, type: 'bridge', x0: s + 1, x1: s + 19, q: null, solved: false, attempts: 0, tiles: [], solvedT: 0, showHint: false };
+        const ch = { kind: arg, variant, type: 'bridge', x0: s + 1, x1: s + 19, q: null, solved: false, attempts: 0, tiles: [], solvedT: 0, showHint: false };
         addBlocks(ch, s, [2, 4, 6]);
         ensure(s + 19);
         for (let i = 9; i < 19; i++) { set(s + i, GY, 'b'); ch.tiles.push([s + i, GY]); }
@@ -677,7 +814,22 @@ const songbook = [
     tune:'E-G-c- B--.G- A-c-AF G--.E- D-F-A- c--.A- F-ED-F G---.. e-dc-G B--.G- A-GF-A c---.A d-cA-F G-AB-d c--.GE D--.G-'},
   {name:'The professor’s clock', bpm:121, swing:.035, lead:'string', key:-2,
     chords:'Am Em F Em Dm Am F G Am C Dm Em F G Em Am',
-    tune:'A.EA.c.B G.EG.BA. F.CF.A.c B--.G-E. A.DF.A.G E.CE.A-. F-AC.F-A B--.B.cd e.Ae.c.A G.EG.c-. d.Ad.F.A B.GB.e-. c-AG.F.A d-BG.D.B E-GB-.GE A---.E..'}
+    tune:'A.EA.c.B G.EG.BA. F.CF.A.c B--.G-E. A.DF.A.G E.CE.A-. F-AC.F-A B--.B.cd e.Ae.c.A G.EG.c-. d.Ad.F.A B.GB.e-. c-AG.F.A d-BG.D.B E-GB-.GE A---.E..'},
+  {name:'Sea glass',bpm:110,swing:.055,lead:'pipe',key:3,
+    chords:'C G Am F C Dm F G Em Am Dm G F G C G',
+    tune:'G-.E.GAc B-A.G--. E-.A.c-e c-AG.F-. G-.E.GAc d-c.A--. c-AF.GA. B--.G-D. E-.G.B-c e-.c.A-. F-A.d-.c B-AG.D-. F-.A.c-e d-.B.G-. c-GE.G-. D---.E-.'},
+  {name:'Bamboo express',bpm:123,swing:.11,lead:'wood',key:0,
+    chords:'F G C C F G Am Am Dm G Em Am F G C C',
+    tune:'F.A.Ac.A G.B.Bd.B c.G.EG.A G--.E.D. F.A.Ac.A G.B.Bd.B e.c.Ac.e c--.A.G. F.A.d-.c B.G.D-.G B.G.E-.B c.A.E-.A F.A.Ac.A G.B.Bd.B c-.G.E-. C---.EG.'},
+  {name:'Half past sunset',bpm:104,swing:0,lead:'glass',key:-2,
+    chords:'F C G Am F C Dm G F Em Dm Am F G C C',
+    tune:'A-.F-. G-.E-. B-d-G- c--A-. A-.F-. G-.E-. F-Ad-c B--G-. c-.A-. B-.G-. A-cd-A c--E-. F-A-c- d-B-G- c--.G- E---..'},
+  {name:'Butter and sugar',bpm:114,swing:.13,lead:'felt',key:2,
+    chords:'C C F G Em Am Dm G C Am F G Dm G C G',
+    tune:'E.G.-c G-.E-. F.A.-c B-AG-. E.G.-B c-.A-. d-cA-F G--.D. E.G.-c e-.c-. c.AG-F G-.D-. F-Ad-c B-G-D- c-G-E- D---..'},
+  {name:'A river of lights',bpm:112,swing:.044,lead:'string',key:-3,
+    chords:'Am F C G Am F Dm Em C G Am Em Dm G C Am',
+    tune:'A-c.e-.c A-G.F-A. G.c.G-E. D--.G-A. A-c.e-.c A-G.F-A. d-c.A-F. E--.G-A. c-.G.c-e d-.G.d-c A.c.A-G. E--.G-A. d-c.A-.F G-A.G-D. E.G.c-G. A---.E-G'}
 ];
 const voicings = {
   C:[48,60,64,67,74], Dm:[50,62,65,69,72], Em:[40,59,64,67,74],
@@ -690,7 +842,7 @@ for (const song of songbook) {
 }
 const music = {step:0, next:0, preview:0, demoStep:0};
 function scoreBeat(theme, step, t, thinking, festive, boss) {
-  const song = songbook[theme], width = song.bars[0].length;
+  const song = songbook[lv.li], width = song.bars[0].length;
   const bar = Math.floor(step / width) % 16, beat = step % width;
   const s = 30 / song.bpm, chord = voicings[song.changes[bar]], notes = song.bars[bar];
   const note = (n, timbre, vol, duration, pan=0, delay=0, hold=0, attack=.009, cents=0) =>
@@ -764,10 +916,11 @@ setInterval(musicTick,55);
 const voiceBanks = new Map(), voiceClips = new Map();
 let dialogue = null, lastPraise = -1, lastTry = 0;
 const voiceBanksFor = lang => lang==='zh'
-  ? ['friends','numbers','sums','more','less','missing']
-  : ['friends','numbers','sums'];
-const bankPath = (lang,bank) => (lang==='zh'?'voice-v22/':'voice-v21/')+lang+'-'+bank+'.js';
+  ? ['friends','numbers','sums','more','less','missing','voyage']
+  : ['friends','numbers','sums','voyage'];
+const bankPath = (lang,bank) => (bank==='voyage'?'voice-v3/':lang==='zh'?'voice-v22/':'voice-v21/')+lang+'-'+bank+'.js';
 function bankFor(id,lang=settings.lang) {
+  if (id.startsWith('v.')) return 'voyage';
   if (lang==='zh') {
     if (id==='unknown') return 'friends';
     if (/^add\d/.test(id)) return 'more';
@@ -879,6 +1032,7 @@ async function sayLine(ids, text='', priority=1, delay=.055) {
   } catch { if (line===dialogue) backupVoice(line); }
 }
 function quizLines(q) {
+  if(q.voice) return ['v.'+q.voice];
   const a=q.tokens[0].v, b=q.tokens[2]?.v, c=q.tokens[4]?.v;
   switch (q.kind) {
     case 'add': case 'sub': {
@@ -899,6 +1053,7 @@ function quizLines(q) {
   }
 }
 function clueLine(q) {
+  if(q.voice) return 'v.'+q.voice+'Hint';
   if (q.kind==='shape') return q.big?'hintSides':q.target?'hintCount':'hint.'+q.answers[q.correct].s;
   if (q.kind==='pattern') {
     if (q.tokens[0].t==='sh') return 'hintRepeat';
@@ -941,18 +1096,19 @@ let jumpQueued = false;
 
 function newPlayer(cp) { return { x: cp.x * T + 8, y: GY * T - 58, w: 30, h: 58, vx: 0, vy: 0, onGround: false, facing: 1, inv: 0, coyote: 0, jumpBuf: 0, squash: 0, glide: GLIDE_T, gliding: false, autoHold: false, combo: 0, star: 0, happy: 0, ride: null, bloom: 0, skid: 0, stride: 0 }; }
 
-function startLevel(li) {
+function startLevel(li,practice=null) {
   clearControls(); stopSceneAudio(); setMix();
-  lv = buildLevel(li); loadArt(WORLDS[lv.theme]);
+  lv = buildLevel(li,practice); loadArt(lv.scene||WORLDS[lv.theme]);
+  if (!practice) { mapChapter=progress.chapter=Math.floor(li/CHAPTER_SIZE); saveProgress(); }
   lastCP = lv.checkpoints[0]; lastCP.on = true;
   player = newPlayer(lastCP);
   cam.x = cam.look = 0; particles = []; floaters = []; activeCh = null; hearts = 3; event = null; shake = 0; music.step = 0;
   cine = null; flyers = []; hudPop = 0; iris = { t: 0, dur: 34, out: false, x: player.x + 15, y: player.y + 20 };
   for (const c of lv.clovers) c.old = !!((progress.clovers[li] || 0) & (1 << c.i));
-  run = { li, guide: 0, bouquets: 0, carrots: 0, results: [], done: false, doneT: 0 };
+  run = { li, practice, guide: 0, bouquets: 0, carrots: 0, results: [], done: false, doneT: 0 };
   state = 'play'; hideOverlay(); setHud(true);
   warmVoice(true);
-  if (actx) sayLine('start'+li, '', 1, .22);
+  if (actx) sayLine(practice?'v.practice':li>=CHAPTER_SIZE?'v.p'+settings.hero+'.'+li:'start'+li, practice?S().drillIntro:S().levelNames[li], 1, .22);
 }
 
 function solid(tx, ty) {
@@ -1039,6 +1195,7 @@ function startEvent(b) {
   b.rung = true; b.swing = 60;
   const type = b.type, s = S();
   event = { type, t: 0, dur: type === 'bubbles' ? 1500 : 840, x0: b.x0 * T, x1: b.x1 * T, items: [] };
+  if(type==='pair') { beginLanterns(event,b); return; }
   const X0 = b.x + 3 * T, X1 = b.x1 * T - T;
   if (type === 'moon' || type === 'bounce') { // carrots high in the sky, only reachable during the event
     const mid = type === 'moon' ? 150 : 210, amp = type === 'moon' ? 90 : 70;
@@ -1066,6 +1223,7 @@ function endEvent() {
 }
 function updateEvent(pcx, pcy) {
   const ev = event; ev.t++;
+  if(ev.type==='pair') return stepLanterns(ev,pcx,pcy);
   if (ev.t % 3 === 0) particles.push({ x: cam.x + Math.random() * VW, y: Math.random() * 320, vx: 0, vy: 0.3, life: 34, c: pick(RAINBOW), s: 5 });
   if (ev.type === 'rain' && ev.t % 7 === 0 && ev.t < ev.dur - 150)
     ev.items.push({ k: 'c', x: clamp(cam.x + 30 + Math.random() * (VW - 60), ev.x0 + 20, ev.x1 + 3 * T), y: -20, vy: 3 + Math.random() * 2, rest: false });
@@ -1101,7 +1259,7 @@ function onBump(tx, ty) {
   const info = lv.blocks.get(tx + ',' + ty);
   if (!info) { sfx.bump(); return; }
   const ch = info.ch;
-  if (ch.solved || !ch.q || info.state === 'wrong') { sfx.bump(); return; }
+  if (ch.solved || ch.wait>0 || !ch.q || info.state === 'wrong') { sfx.bump(); return; }
   walkTo = null;
   const first = ch.attempts === 0; ch.attempts++;
   const correct = info.i === ch.q.correct;
@@ -1155,7 +1313,7 @@ function updateBoss() {
   lv.shots = lv.shots.filter(sh => !sh.done);
   const ch = o.ch;
   if (ch.wait > 0 && --ch.wait === 0) { // next question
-    ch.q = makeQuestion(resolveKind(ch.kind), progress.diff); ch.attempts = 0; ch.showHint = false; ch.announced = false; ch.panelT = time;
+    ch.q = questionFor(ch); ch.rounds=0; ch.served=0; ch.attempts = 0; ch.showHint = false; ch.announced = false; ch.panelT = time;
     for (const info of lv.blocks.values()) if (info.ch === ch) info.state = '';
   }
 }
@@ -1189,10 +1347,13 @@ function finishLevel() {
   run.done = true; state = 'done'; setHud(false);
   const n = run.results.length, ok = run.results.filter(r => r.ok).length;
   const acc = n ? ok / n : 1, stars = acc >= 0.9 ? 3 : acc >= 0.6 ? 2 : 1;
-  progress.stars[run.li] = Math.max(progress.stars[run.li] || 0, stars);
-  progress.unlocked = Math.max(progress.unlocked, Math.min(LEVELS.length, run.li + 2));
-  saveProgress();
-  stopSceneAudio(); setMix(); sfx.win(); sayLine(ok===n?'perfect':'home',S().doneTitle,3,.39);
+  if(!run.practice) {
+    progress.stars[run.li] = Math.max(progress.stars[run.li] || 0, stars);
+    const field=run.li<CHAPTER_SIZE?'unlocked':'voyage';
+    progress[field]=Math.max(progress[field], Math.min(CHAPTER_SIZE,run.li%CHAPTER_SIZE+2));
+    saveProgress();
+  }
+  stopSceneAudio(); setMix(); sfx.win(); sayLine(run.practice?'v.practiced':ok===n?'perfect':'home',run.practice?S().drillDone:S().doneTitle,3,.39);
   showDone(stars, ok, n);
 }
 // arriving home: the bunny hops to the door, fireworks, then the results card
@@ -1385,7 +1546,7 @@ function update() {
   // challenges
   activeCh = null;
   for (const ch of lv.challenges) {
-    if (!ch.q && ch.x0 * T < cam.x + VW + 60) ch.q = makeQuestion(resolveKind(ch.kind), progress.diff);
+    if (!ch.q && ch.x0 * T < cam.x + VW + 60) ch.q = questionFor(ch);
     if (pcx >= ch.x0 * T && pcx <= (ch.x1 + 1) * T) {
       activeCh = ch;
       if (!ch.announced && ch.q && !(ch.wait > 0)) {
@@ -1472,6 +1633,79 @@ function updateTrails(x, y) {
       }
     }
   }
+}
+// Optional bell challenge. The numbers stay in the world so the child
+// can touch a lantern with a jump or select it directly with a finger.
+function beginLanterns(ev,b) {
+  Object.assign(ev,{dur:2100,round:0,seeds:shuffle([1,2,3,4,5,6,7,8,9]),anchor:b.x+4*T});
+  lanternRound(ev);
+  sfx.bell(); sayLine('v.pair',S().eventTips.pair,2,.16);
+  burst(b.x,b.y,35,RAINBOW,5,6);
+}
+function lanternRound(ev) {
+  const goal=10-ev.seeds[ev.round];
+  const others=shuffle([1,2,3,4,5,6,7,8,9].filter(n=>n!==goal));
+  ev.items=shuffle([goal,others[0],others[1]]).map((v,i)=>({
+    x:ev.anchor+i*3*T,y:328,v,i,wob:0,inside:false
+  }));
+  ev.delay=0;ev.chosen=null;
+}
+const lanternY=it=>it.y+5*Math.sin(time*.06+it.i);
+function selectLantern(ev,it) {
+  if(ev.delay || it.wob || ev.round>=3) return;
+  if(it.v+ev.seeds[ev.round]!==10) {
+    it.wob=27; sfx.bump();
+    floater(ev.seeds[ev.round]+' + '+it.v+' = '+(ev.seeds[ev.round]+it.v),it.x,it.y-57,'#fffac2');
+    return;
+  }
+  ev.chosen=it; ev.round++; ev.delay=52;
+  gotCarrot(it.x,it.y,2); ring(it.x,it.y,'#fff496',29); sfx.pop(ev.round+2);
+  burst(it.x,it.y,17,['#ffb11b','#fffcd5','#ffe168'],4,6,'star');
+  if(ev.round===3) {
+    ev.delay=118; run.carrots+=5; sfx.correct(); firework(it.x,it.y-75);
+    sayLine('v.lit',settings.lang==='zh'?'三盏灯都亮啦！':'All three lanterns are shining!',2,.1);
+  }
+}
+function stepLanterns(ev,x,y) {
+  if(x>ev.x1 || x<ev.x0-T || ev.t>=ev.dur) return endEvent();
+  if(ev.delay) {
+    if(!--ev.delay) {
+      if(ev.round===3) return endEvent();
+      lanternRound(ev);
+      for(const it of ev.items) it.inside=Math.abs(it.x-x)<46 && Math.abs(lanternY(it)-y)<66;
+    }
+    return;
+  }
+  for(const it of ev.items){
+    if(it.wob) it.wob--;
+    const touching=Math.abs(it.x-x)<42 && Math.abs(lanternY(it)-y)<56;
+    if(touching&&!it.inside) selectLantern(ev,it);
+    it.inside=touching;
+  }
+}
+function extraTarget(e){
+  if(state!=='play'||cine) return null;
+  const rect=canvas.getBoundingClientRect();
+  const x=(e.clientX-rect.left)*VW/rect.width,y=(e.clientY-rect.top)*VH/rect.height;
+  if(activeCh?.q?.voice && !activeCh.solved && !activeCh.wait && !activeCh.showHint &&
+      Math.abs(x-749)<48 && Math.abs(y-88)<24) return ()=>{
+    activeCh.hintT=time; activeCh.showHint=true;
+    sayLine(clueLine(activeCh.q),activeCh.q.hint.text,3);
+  };
+  const ch=activeCh;
+  if(ch?.q?.voice==='share' && !ch.solved && !ch.wait && !ch.showHint &&
+      Math.abs(x-512)<(y>=232?215:60*ch.q.model.count+10) && y>=148 && y<=268) return ()=>{
+    const m=ch.q.model;
+    ch.rounds=((ch.rounds||0)+1)%(m.each+1);
+    ch.served=time; sfx.pop(ch.rounds);
+  };
+  if(ch?.q?.voice==='later' && !ch.solved && !ch.wait && !ch.showHint &&
+      x>=301 && x<=723 && y>=115 && y<268) return ()=>{
+    ch.hintT=time; ch.showHint=true; sayLine(clueLine(ch.q),ch.q.hint.text,3);
+  };
+  if(event?.type!=='pair'||event.delay) return null;
+  const hit=event.items.find(it=>Math.abs(it.x-cam.x-x)<47 && Math.abs(lanternY(it)-y)<54);
+  return hit?()=>selectLantern(event,hit):null;
 }
 // ====================== drawing: core helpers ======================
 const TAU = Math.PI * 2;
@@ -1908,12 +2142,13 @@ function drawBackground(ti, camX) {
 }
 // A failed or slow image load leaves the procedural sprites fully playable.
 const WORLDS = ['meadow', 'forest', 'cavern', 'clouds', 'tower'];
+const VOYAGE_ART = ['laguna','railway','clocktown','bakery','lantern','archipelago'];
 const art = {};
 function loadArt(name) {
   if (art[name]) return;
   const img = new Image();
   img.decoding = 'async';
-  img.src = 'art-v2/' + name + '.webp';
+  img.src = (VOYAGE_ART.includes(name)?'art-v3/':'art-v2/') + name + '.webp';
   art[name] = img;
 }
 function ready(name) { return art[name]?.complete && art[name].naturalWidth > 0; }
@@ -1948,11 +2183,11 @@ function island(i, cx, cy, size) {
 }
 
 function panorama(ti, scroll) {
-  const name = WORLDS[ti];
+  const name = lv.scene||WORLDS[ti];
   if (!ready(name)) return false;
   const progress = clamp(scroll / (lv.W * T - VW), 0, 1);
   const w = ti === 0 ? 1344 : 1376;
-  const pan = (w - VW) * (ti === 0 ? 0.84 + 0.16 * progress : progress);
+  const pan = (w - VW) * (ti === 0 || name==='clocktown' ? 0.84 + 0.16 * progress : progress);
   ctx.drawImage(art[name], -pan, 0, w, VH);
   // Atmospheric haze keeps collectibles distinct from distant scenery.
   const haze = ['#cdfff5','#baf9db','#3e3587','#ffe6fa','#483e8f'][ti];
@@ -1966,6 +2201,22 @@ function panorama(ti, scroll) {
       twinkle(x, y, 7, '#fff8d9', Math.sin(Math.PI * t));
       ctx.strokeStyle = lg(x,y,x+60,y-25,'#fff9d7','rgba(255,255,255,0)');
       ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+60,y-25); ctx.stroke();
+    }
+  }
+  if(name==='lantern'){
+    for(let i=0;i<11;i++){
+      const x=((137*i-scroll*.15+Math.sin(time*.009+i)*14)%1180+1180)%1180-70;
+      const y=425-((time*.23+i*73)%474);
+      glow(x,y,19,'#ffaf3a',.52);
+      ell(x,y,3+i%3,6+i%3,'#ffad52');
+      ell(x,y+3,2,3,'#fffcc1');
+    }
+  }
+  if(name==='laguna') {
+    for(let i=0;i<13;i++){
+      const x=((207*i-scroll*.27+Math.sin(time*.018+i)*23)%1100+1100)%1100-38;
+      const y=500-((time*.53+i*109)%550),r=3+2*(i%4);
+      ell(x,y,r,r,'#bbfaff40','#ffffff86',1.4);ell(x-r*.37,y-r*.45,r*.26,r*.17,'#fff');
     }
   }
   // The nearer silhouettes travel much faster than the panorama.
@@ -1983,12 +2234,12 @@ function panorama(ti, scroll) {
         pCrystal(x, 510, h / 41, i % 2 ? '#7476d8' : '#c471e6', false);
         pCrystal(x+32, 516, h / 60, '#7278de', false);
       } else if (ti === 3) detail(4,x, y+117,310,195);
-      else detail(3, x, y+68,208,188);
+      else if(!lv.scene) detail(3, x, y+68,208,188);
     }
     ctx.restore();
   }
   BGS[ti].ambient?.(scroll);
-  if (ti < 2) windPetals(scroll, false);
+  if (ti < 2 && name!=='laguna') windPetals(scroll, false);
   return true;
 }
 
@@ -2227,12 +2478,14 @@ function drawAnswerBlock(tx, ty) {
   if (state === 'right') glow(x + T / 2, y + T / 2 + off, 54 + Math.sin(time * 0.15) * 6, '#fff27a', 0.9);
   else if (live && ch === activeCh) glow(x + T / 2, y + T / 2 + off, 44, '#fff3b0', 0.45 + 0.2 * Math.sin(time * 0.1 + tx));
   ctx.save(); ctx.translate(x+24, y+24+off);
-  if (live) ctx.scale(1.15,1.15);
+  const clock=ch.q?.kind==='clock';
+  if(clock) ctx.scale(1.73,1.15);
+  else if(live) ctx.scale(1.15,1.15);
   blitTile(blockSprite(state),-24,-24); ctx.restore();
   if (ch.q) {
     ctx.globalAlpha = state === 'wrong' ? 0.4 : state === 'done' ? 0.55 : 1;
     const at = ch.q.answers[info.i];
-    drawToken(at, x + T / 2, y + T / 2 + off - 0.5, at.t === 'sh' ? 40 : 29, T - 9);
+    drawToken(at, x + T / 2, y + T / 2 + off - 0.5, clock?22:at.t === 'sh' ? 40 : 29, clock?65:T-9);
     ctx.globalAlpha = 1;
   }
   if (state === 'wrong') { ctx.strokeStyle = 'rgba(214,69,80,.75)'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + 13, y + 13 + off); ctx.lineTo(x + T - 13, y + T - 13 + off); ctx.moveTo(x + T - 13, y + 13 + off); ctx.lineTo(x + 13, y + T - 13 + off); ctx.stroke(); }
@@ -2785,6 +3038,19 @@ function drawGoal() {
 }
 // moving platform: a plank carried by two little leaf wings
 function drawMover(m) {
+  if(m.car){
+    ctx.save();ctx.translate(m.x,m.y);
+    const border='#623043';
+    paper(0,0,120,16,7,lg(0,0,0,16,'#ffcf6b','#dd5e2f'),border,2.5);
+    paper(5,14,110,32,9,lg(0,14,0,46,'#e76339','#ae2343'),border);
+    for(let i=0;i<4;i++) paper(12+i*25,18,20,18,5,lg(0,18,0,36,'#60adc9','#fffadb'),'#ffcf6d');
+    paper(2,39,116,6,3,'#ffd365',border);
+    for(const x of [23,97]){
+      ell(x,50,10,10,'#313760',border,2);ell(x,50,6,6,'#ffbf61');
+      ell(x+4*Math.cos(m.x/11),50+4*Math.sin(m.x/11),2,2,border);
+    }
+    ctx.restore();return;
+  }
   const fl = Math.sin(time * 0.5) * 0.35;
   for (const s of [-1, 1]) { ctx.save(); ctx.translate(m.x + m.w / 2 + s * (m.w / 2 - 2), m.y + 6); ctx.rotate(s * (0.2 + fl)); ell(s * 13, -3, 14, 6.5, '#8be07a', '#2f7d3a', 1.8); ctx.restore(); }
   ctx.fillStyle = 'rgba(30,15,50,.2)'; rr(m.x + 2, m.y + 5, m.w - 4, 18, 8); ctx.fill();
@@ -2900,7 +3166,7 @@ function drawGardenGuide() {
   ctx.save();
   ctx.globalAlpha=clamp(Math.min(run.guide-105,420-run.guide)/20,0,1);
   ctx.font='800 18px '+FONT; ctx.textAlign='center'; ctx.textBaseline='middle';
-  const text=message[lv.li], w=ctx.measureText(text).width+52, y=192+Math.sin(time*0.055)*3;
+  const text=message[lv.li%CHAPTER_SIZE], w=ctx.measureText(text).width+52, y=192+Math.sin(time*0.055)*3;
   hudPill(377-w/2,y-20,w,40); ctx.fillStyle='#fff';
   ctx.fillText(text,382,y+1);
   ctx.restore();
@@ -2938,6 +3204,7 @@ function drawBloom(p) {
 }
 // ====================== drawing: effects, HUD, screens ======================
 function drawEventItems() {
+  if(event.type==='pair') return drawLanterns(event);
   for (const it of event.items) {
     if (it.got || it.popped) continue;
     if (it.k === 'c') { drawCarrot(it.x, it.y); continue; }
@@ -2955,6 +3222,7 @@ function drawRainbow(a) {
   ctx.restore();
 }
 function drawEventUI() {
+  if(event.type==='pair') return lanternHUD(event);
   const ev = event, s = S(), a = clamp(Math.min(ev.t / 20, (ev.dur - ev.t) / 20), 0, 1);
   ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const bw = 320, bx = VW / 2 - bw / 2, by = 62; // time left
@@ -3038,6 +3306,7 @@ function drawPanel() {
   const ch = activeCh;
   if (!ch || !ch.q || (ch.solved && ch.solvedT > 110)) return;
   const q = ch.q, s = S(), done = ch.solved || ch.wait > 0;
+  if(q.voice) return drawVoyagePanel(ch,done);
   const hasHint = ch.showHint && !done;
   const hasLine = hasHint && q.hint.line;
   const compact = settings.lang === 'zh' && q.tokens.length <= 5 && !hasHint;
@@ -3123,7 +3392,8 @@ function drawHUD() {
     ell(x,32,12,12,'#13274a');
     drawClover(x,31,10,c.got?1:c.old?0.78:0.42,true);
   });
-  const name=(lv.li+1)+'  '+S().levelNames[lv.li], dist=lv.goal.x*T;
+  if(lv.practice){ctx.fillStyle='#fff9c5';ctx.fillText(lv.challenges.filter(c=>c.solved).length+' / 3',279,33);}
+  const name=lv.practice?S().topicNames[TOPICS.indexOf(lv.practice)]:(lv.li+1)+'  '+S().levelNames[lv.li], dist=lv.goal.x*T;
   const tx=411,w=202,prog=clamp(player.x/dist,0,1);
   ctx.font='900 18px '+FONT;
   outText(name,512,22,'#fff','#183459',4.5);
@@ -3134,7 +3404,7 @@ function drawHUD() {
     const x=tx+w*ch.x0*T/dist;
     ell(x,44,3.4,3.4,ch.solved?'#acfd6d':'#aec1d2','#163459',1);
   }
-  if (!lv.bell.rung) twinkle(tx+w*lv.bell.x/dist,44,8,'#ffdc6a');
+  if (lv.bell && !lv.bell.rung) twinkle(tx+w*lv.bell.x/dist,44,8,'#ffdc6a');
   ell(tx+prog*w,44,6,6,'#ffac22','#fff',2.5);
   prop(8,tx+w+4,43,24,24);
   if(player.bloom && !listening && !activeCh) {
@@ -3233,9 +3503,10 @@ function mapIsland(i, locked) {
   });
 }
 function drawMapScene() {
-  if (ready('clouds')) {
-    ctx.drawImage(art.clouds,0,0,VW,VH);
-    ctx.fillStyle='rgba(41,42,117,.18)'; ctx.fillRect(0,0,VW,VH);
+  const bg=mapChapter?'lantern':'clouds',base=CHAPTER_SIZE*mapChapter;
+  if (ready(bg)) {
+    ctx.drawImage(art[bg],0,0,VW,VH);
+    ctx.fillStyle=mapChapter?'rgba(25,20,79,.51)':'rgba(41,42,117,.18)'; ctx.fillRect(0,0,VW,VH);
     motes(time*0.4,23,'#fffcce',0.9,'twinkle');
   } else blit(sprite('bgmapsky', VW, VH, () => {
     ctx.fillStyle = lg(0, 0, 0, VH, [0, '#4aa8f5'], [0.55, '#a5dcff'], [1, '#fff1d8']); ctx.fillRect(0, 0, VW, VH);
@@ -3243,8 +3514,8 @@ function drawMapScene() {
     const r = rng(5); for (let x = -20; x < VW + 60; x += 52) ell(x, 560 + r() * 14, 60, 40 + r() * 16, 'rgba(255,255,255,.75)');
   }, bgScale()), 0, 0);
   if (bgTheme !== -2) { dropSprites('bgl'); bgTheme = -2; }
-  if (!ready('clouds')) drawClouds(time * 0.5, 7, '#ffffff', '#d9efff', 20, 470);
-  const s = S(), unlocked = settings.unlockAll ? LEVELS.length : progress.unlocked;
+  if (!ready(bg)) drawClouds(time * 0.5, 7, '#ffffff', '#d9efff', 20, 470);
+  const s = S(), unlocked = chapterLimit(mapChapter);
   const Y = i => MAP_NODES[i][1] + Math.sin(time * 0.03 + i * 1.3) * 4;
   // dotted path between islands
   for (let i = 0; i < MAP_NODES.length - 1; i++) {
@@ -3255,7 +3526,9 @@ function drawMapScene() {
   MAP_NODES.forEach(([x], i) => {
     const y = Y(i), lock = i >= unlocked, P = THEMES[i];
     if(!lock) glow(x,y,141,'#fff4ac',0.95);
-    if (!island(i,x,y-6,206)) {
+    if (mapChapter && ready('archipelago')) {
+      ctx.drawImage(art.archipelago,i%3*512,Math.floor(i/3)*512,512,512,x-102,y-108,204,204);
+    } else if (!island(i,x,y-6,206)) {
       const isl = mapIsland(i, lock); ctx.drawImage(isl.c,x-95,y-98,isl.w,isl.h);
     }
     // node button
@@ -3265,18 +3538,21 @@ function drawMapScene() {
     ell(0, 4, 31, 31, 'rgba(40,20,60,.25)'); ell(0, 0, 31, 31, lock ? lg(0, -30, 0, 30, '#cfd2e4', '#a2a6c0') : lg(0, -30, 0, 30, lighten(P.ui, 0.35), P.ui), '#ffffff', 5); ell(0, 0, 33.5, 33.5, null, 'rgba(74,52,42,.45)', 2);
     ell(-9, -14, 11, 6, 'rgba(255,255,255,.35)');
     if (lock) { rr(-10, -3, 20, 16, 4); ctx.fillStyle = '#6f7391'; ctx.fill(); ctx.strokeStyle = '#6f7391'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, -4, 7, Math.PI, 0); ctx.stroke(); }
-    else { ctx.font = `800 34px ${FONT}`; outText(String(i + 1), 0, 2, '#ffffff', 'rgba(60,30,60,.55)', 5); }
+    else { ctx.font = `800 34px ${FONT}`; outText(String(base+i+1), 0, 2, '#ffffff', 'rgba(60,30,60,.55)', 5); }
     ctx.restore();
     // name, stars, clovers
-    ctx.font = `800 17px ${FONT}`; const name = s.levelNames[i], w = ctx.measureText(name).width + 28;
+    ctx.font = `800 17px ${FONT}`; const name = s.levelNames[base+i], w = ctx.measureText(name).width + 28;
     pill(x - w / 2, y + 84, w, 28); ctx.fillStyle = lock ? '#8d8fa8' : '#5d4037'; ctx.fillText(name, x, y + 99);
+    const topic=s.levelTags[base+i];
+    ctx.font='800 15px '+FONT;
+    outText(topic,x,y+127,'#fff7cf','#253664',4);
     if (!lock) {
-      const st = progress.stars[i] || 0;
-      for (let k2 = 0; k2 < 3; k2++) { starPath(x - 24 + k2 * 24, y + 128 - (k2 === 1 ? 3 : 0), 10); ctx.fillStyle = k2 < st ? '#ffc928' : 'rgba(255,255,255,.7)'; ctx.fill(); ctx.strokeStyle = k2 < st ? '#a86a00' : 'rgba(120,120,150,.6)'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke(); }
-      for (let k2 = 0; k2 < 3; k2++) drawClover(x - 20 + k2 * 20, y + 150, 6.5, k2 < cloverCount(i) ? 1 : 0.25, true);
+      const st = progress.stars[base+i] || 0;
+      for (let k2 = 0; k2 < 3; k2++) { starPath(x - 24 + k2 * 24, y + 151 - (k2 === 1 ? 3 : 0), 10); ctx.fillStyle = k2 < st ? '#ffc928' : 'rgba(255,255,255,.7)'; ctx.fill(); ctx.strokeStyle = k2 < st ? '#a86a00' : 'rgba(120,120,150,.6)'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.stroke(); }
+      for (let k2 = 0; k2 < 3; k2++) drawClover(x - 20 + k2 * 20, y + 171, 6.5, k2 < cloverCount(base+i) ? 1 : 0.25, true);
     }
   });
-  const cur = Math.min(unlocked, LEVELS.length) - 1, ph = (time * 0.05) % Math.PI, hop = Math.sin(ph) * 16;
+  const cur = Math.min(unlocked, CHAPTER_SIZE) - 1, ph = (time * 0.05) % Math.PI, hop = Math.sin(ph) * 16;
   drawBunny(MAP_NODES[cur][0] + 58, Y(cur) - 14 - hop, -1, { air: hop > 3, vy: -Math.cos(ph) * 6, scale: 0.8, mood: 'happy' });
 }
 
@@ -3286,7 +3562,7 @@ function render() {
   if (!lv || state === 'menu') { if (menuView === 'map') drawMapScene(); else drawTitleScene(); drawIris(); return; }
   const ti = lv.theme, P = THEMES[ti], p = player;
   drawBackground(ti, cam.x);
-  if (event) drawRainbow(clamp(Math.min(event.t / 30, (event.dur - event.t) / 30), 0, 1));
+  if (event && event.type!=='pair') drawRainbow(clamp(Math.min(event.t / 30, (event.dur - event.t) / 30), 0, 1));
   const near = x => x > cam.x - 3 * T && x < cam.x + VW + 3 * T;
   ctx.save(); ctx.translate(-Math.round(cam.x) + (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
   const c0 = Math.max(0, Math.floor(cam.x / T) - 1), c1 = Math.min(lv.W - 1, Math.ceil((cam.x + VW) / T) + 1);
@@ -3331,6 +3607,191 @@ function render() {
   drawVignette(ti);
   if (!cine) { drawHUD(); drawGardenGuide(); if (event) drawEventUI(); drawPanel(); }
   drawIris();
+}
+// Scene cards share a paper frame, with live teaching aids inside it.
+function paper(x,y,w,h,r,fill,edge,lw=2) {
+  rr(x,y,w,h,r); ctx.fillStyle=fill; ctx.fill();
+  if(edge){ctx.strokeStyle=edge; ctx.lineWidth=lw; ctx.stroke();}
+}
+function cardText(value,x,y,size,color='#263b68',width=500){
+  ctx.font='900 '+size+'px '+FONT;
+  ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillStyle=color;
+  ctx.fillText(String(value),x,y,width);
+}
+function drawVoyagePanel(ch,done){
+  const q=ch.q,m=q.model,zh=settings.lang==='zh',hint=ch.showHint&&!done;
+  const age=time-(ch.panelT??time),pop=clamp(age/10,0,1);
+  const stage=hint?clamp((time-ch.hintT)/90,0,1):0;
+  const handsOn=!done && (q.voice==='share'||q.voice==='later');
+  const h=hint||handsOn?207:177,cy=171;
+  const edge=done?'#198356':ch.type==='boss'?'#642e91':'#185184';
+  ctx.save(); ctx.globalAlpha=pop; ctx.translate(0,-12*(1-pop)**2);
+  paper(226,74,572,h,24,'#171a413f');
+  paper(226,66,572,h,24,lg(0,66,0,66+h,'#fff','#fffbec'),edge,3.5);
+  paper(230,70,564,39,19,lg(0,70,0,109,done?'#4bbe67':ch.type==='boss'?'#a16ddd':'#239cca',edge));
+  cardText(q.prompt,done||!hint?476:512,90,22,'#fff',done||!hint?413:528);
+  if(!hint){
+    paper(706,73,84,32,16,done?'#e1ffd4':'#ffe278');
+    cardText(done?'✓ '+q.answerLabel:zh?'提示 ?':'Hint ?',748,90,18,done?'#13734c':'#7d450b',72);
+  } else {
+    paper(238,236,548,30,15,'#eee8ff');
+    cardText(q.hint.text,512,252,18,'#633b97',525);
+  }
+  if(handsOn && !hint){
+    const distribute=ch.rounds===m.each?(zh?'↻ 再分一次':'↻ Start over'):(zh?'点一下盘子，给每人分一块':'Tap a plate to give everyone one cookie');
+    const advance=zh?'点一下钟面，看指针怎么走':'Tap the clock to move the hands';
+    paper(301,234,422,32,16,'#d8f2ff','#8dcfea',1.5);
+    cardText(q.voice==='share'?distribute:advance,512,251,18,'#19588b',405);
+  }
+  if(q.kind==='compare'){
+    const left=hint&&m.b?m.expr+' = '+(m.a+m.b):m.expr;
+    paper(252,133,206,76,21,'#dff4fe','#addaf6');
+    paper(566,133,206,76,21,'#ffead7','#fed0ad');
+    cardText(left,355,cy+3,41,'#134e87',186);
+    drawToken(done?q.answers[q.correct]:BL(),512,cy,55);
+    cardText(m.right,669,cy+3,42,'#b34e17');
+  }
+  if(q.kind==='place'){
+    const blocks=q.voice==='blocks';
+    const start=blocks?512-(m.tens*23+(m.ones?100:0))/2+10:338;
+    for(let i=0;i<m.tens;i++){
+      const x=start+i*23;
+      paper(x-9,cy-51,18,102,4,'#1588bb','#11538a');
+      for(let j=0;j<10;j++) paper(x-8,cy-50+j*10,16,9,2,lg(0,cy-50+j*10,0,cy-41+j*10,'#b9faff','#4bbbea'));
+    }
+    for(let i=0;i<m.ones;i++){
+      const x=start+m.tens*23+18+i%3*24,y=cy+30-Math.floor(i/3)*24;
+      paper(x-9,y-10,18,19,4,'#eb8421','#bc5b17');
+      paper(x-8,y-10,16,15,4,lg(0,y-10,0,y+5,'#fff8a6','#ffbd2f'));
+    }
+    if(!blocks) [m.tens,m.ones].forEach((v,i)=>{
+      const x=668+i*66,target=(i===0)===(q.voice==='tens');
+      paper(x-29,cy-43,58,86,15,target&&hint?'#fff0a2':'#edf1fa',target&&hint?'#ffb115':'#d7e1ec',3);
+      cardText(v,x,cy-(hint?7:0),48,i?'#c86317':'#186fb0');
+      if(hint) cardText(zh?['十位','个位'][i]:['Tens','Ones'][i],x,cy+29,15);
+    });
+  }
+  if(q.kind==='clock'){
+    const later=q.voice==='later';
+    if(later&&(hint||done)){
+      drawDial(362,cy+3,m.t);
+      drawDial(662,cy+3,m.t+30*(done?1:stage));
+      cardText(zh?'+30 分钟':'+30 min',512,cy-13,24,'#a34228');
+      cardText('⟶',512,cy+12,36,'#a34228');
+    } else if(later){
+      drawDial(438,cy+3,m.t);
+      cardText(zh?'再过':'In',607,cy-20,19,'#62769a');
+      cardText(zh?'30 分钟':'30 min',607,cy+14,31,'#a34228');
+    } else {
+      drawDial(438,cy+3,m.t);
+      for(let i=0;i<2;i++){
+        const y=cy-16+i*36,col=i?'#db3d32':'#154788';
+        paper(544,y-4,i?49:32,8,4,col);
+        cardText(zh?['时针','分针'][i]:['Hours','Minutes'][i],653,y+1,21,col);
+      }
+    }
+  }
+  if(q.kind==='share'){
+    const share=q.voice==='share',width=120;
+    if(share){
+      const dealt=(ch.rounds||0)*m.count;
+      const given=done?m.total:hint?dealt+Math.floor(stage*(m.total-dealt)):dealt;
+      for(let i=given;i<m.total;i++) biscuit(512+(i-(m.total-1)/2)*22,131,10);
+      for(let i=0;i<m.count;i++){
+        const x=512+(i-(m.count-1)/2)*width;
+        drawPlate(x,187-(ch.served?Math.max(0,6-(time-ch.served)*.5):0),Math.floor((given+m.count-1-i)/m.count));
+      }
+    }else for(let i=0;i<m.count;i++) drawPlate(512+(i-(m.count-1)/2)*width,cy,m.each);
+  }
+  if(q.kind==='shop'){
+    if(m.coins){
+      m.coins.forEach((v,i)=>{
+        const x=512+(i-(m.coins.length-1)/2)*112;
+        coinAt(x,cy,v,33+v*.5);
+        if(hint&&i) cardText('+',x-56,cy,27,'#c76b19');
+      });
+    }else{
+      paper(268,123,224,98,19,'#fff0d8','#ffdf96'); paper(530,123,224,98,19,'#def5ff','#c2e6f5');
+      coinAt(329,cy,m.paid,36); lanternAt(591,cy,.78,'',true);
+      cardText(zh?'付出':'Paid',425,cy-21,17,'#8d5724');
+      cardText(zh?'标价':'Price',686,cy-21,17,'#31557a');
+      cardText(m.paid,425,cy+14,34);cardText(m.price,686,cy+14,34);
+      if(hint) cardText('−',511,cy,32);
+    }
+  }
+  ctx.restore();
+}
+function drawDial(x,y,t){
+  ctx.save();ctx.translate(x,y);
+  ell(0,0,59,59,'#ffb733','#874415',2.7);ell(0,0,54,54,'#fffef4','#ffe698',3.6);
+  for(let i=0;i<60;i++){
+    const a=i*Math.PI/30,s=Math.sin(a),c=-Math.cos(a);
+    const r=i%5?1:2;
+    ell(50*s,50*c,r,r,'#385279');
+    if(!(i%5)) cardText(i/5||12,40.5*s,40.5*c+1,14);
+  }
+  const hand=(a,len,w,color)=>{
+    ctx.lineCap='round';ctx.lineWidth=w;ctx.strokeStyle=color;ctx.beginPath();
+    ctx.moveTo(0,0);ctx.lineTo(len*Math.sin(a),-len*Math.cos(a));ctx.stroke();
+  };
+  hand(t*Math.PI/360,25,7,'#154788'); hand(t*Math.PI/30,45,4,'#db3d32');
+  ell(0,0,5,5,'#ffc444','#773f20',1.5);
+  ctx.restore();
+}
+function biscuit(x,y,r){
+  ell(x,y+1,r,r,'#b45d2b','#913815',1.5);
+  ell(x,y-1,r-.6,r-1,rg(x-3,y-4,1,r+2,'#fff6b0','#f4a840'));
+  for(const [a,b] of [[-4,-3],[3,4],[5,-4],[-5,4]]) ell(x+a*r/12,y+b*r/12,1.85,1.8,'#8e4023');
+}
+function drawPlate(x,y,n){
+  ell(x,y+3,52,37,'#74b8d2','#3584a3',2);
+  ell(x,y,52,37,'#f9ffff','#aedfef',2);
+  ell(x,y,44,30,'#d9f2f7','#a5d8e7',2);
+  if(!n)cardText('?',x,y+1,27,'#6087a6');
+  const slots=n===5?[[-27,-10],[0,-15],[27,-10],[-14,13],[14,13]]:
+    n===4?[[-15,-13],[15,-13],[-15,13],[15,13]]:Array.from({length:n},(_,i)=>[(i-(n-1)/2)*27,0]);
+  for(const [dx,dy] of slots)biscuit(x+dx,y+dy,12);
+}
+function coinAt(x,y,v,r){
+  ell(x,y+3,r,r,'#d57710','#92481e',2);
+  ell(x,y,r,r,lg(x-r,y-r,x+r,y+r,'#ffb433','#fff6ac','#ffb016'),'#e89218',2.6);
+  ell(x,y,r-6,r-6,'#ffcc48','#e69523',2);ell(x,y,r-9,r-9,null,'#fff2a2',2);
+  cardText(v,x,y+2,v<100?30:23,'#823f0b',r*1.35);
+  twinkle(x+r*.77,y-r*.68,8,'#fffbe1');
+}
+function lanternAt(x,y,k,value,lit) {
+  ctx.save();ctx.translate(x,y);ctx.scale(k,k);
+  if(lit) glow(0,0,74,'#ffcd33',.8);
+  paper(-5,30,10,24,4,'#ef5828','#a13d1b');
+  paper(-16,31,32,9,4,'#ffcd4d','#993f22');
+  ell(0,0,41,36,rg(-7,-10,4,48,'#fff9b9','#ff8d29','#d72139'),'#8b242c',3);
+  ell(0,0,28,35,null,'#ffcf72',2);
+  paper(-15,-40,30,8,4,'#ffce62','#9d4027');
+  if(value!==''){
+    ell(0,0,25,24,lit?'#fffed2':'#fff2ca','#d66118',2);
+    cardText(value,0,2,32,'#902935');
+  }else twinkle(0,0,18,'#fff4af');
+  ctx.restore();
+}
+function drawLanterns(ev){
+  for(const it of ev.items){
+    const x=it.x+Math.sin(it.wob*.9)*it.wob*.28,y=lanternY(it);
+    ctx.save();ctx.globalAlpha=ev.chosen&&it!==ev.chosen ? .55 : 1;
+    paper(x-2,y-64,4,25,2,'#8f4322');ell(x,y-66,7,6,'#ffce52','#813c1c',2);
+    lanternAt(x,y,ev.chosen===it?1.14:1,it.v,ev.chosen===it);ctx.restore();
+  }
+}
+function lanternHUD(ev){
+  const zh=settings.lang==='zh',done=ev.round===3;
+  ctx.save();
+  paper(300,70,424,123,28,lg(0,70,0,195,'#462058','#282253'),'#ffe3a6',4);
+  for(let i=0;i<3;i++){ctx.globalAlpha=i<ev.round?1:.38;lanternAt(354+i*37,106,.33,'',i<ev.round);ctx.globalAlpha=1;};
+  cardText(done?(zh?'全亮啦！':'All lit!'):S().eventNames.pair,564,106,23,'#ffebac',236);
+  const seed=ev.seeds[ev.round-(ev.chosen?1:0)];
+  cardText(seed+' + '+(ev.chosen?ev.chosen.v:'?')+' = 10',512,158,39,'#fff');
+  const caption=done?'+5 🥕':S().eventTips.pair;
+  ctx.font='900 20px '+FONT;outText(caption,512,218,'#fff','#282253',5);
+  ctx.restore();
 }
 // ====================== UI overlays ======================
 function showOverlay(html, clear = false) { overlay.innerHTML = html; overlay.classList.remove('hidden'); overlay.classList.toggle('clear', clear); }
@@ -3378,23 +3839,38 @@ function showMenu() {
       <button class="big" data-act="play">${icon('play')}${s.play}</button>
       <div><button data-act="levels">${icon('map')}${s.levels}</button>
       <button data-act="wardrobe">${icon('paw')}${s.wardrobe}</button></div>
+      <div class="newpaths"><button data-act="chapter" data-page="1">✦ ${s.chapters[1]}</button><button data-act="drills">${s.drill}</button></div>
     </div>
     <div class="controls">${isTouch ? (settings.lang==='zh'?'左手移动 · 右手跳跃 · 长按滑翔':'Move on the left · Jump on the right · Hold to glide') : s.controls}</div>
     <span class="version">v${VERSION}</span>
   </div>`, true);
 }
-function showLevels() {
-  stopSceneAudio(); setMix(); loadArt('clouds');
-  state = 'menu'; iris = null; menuView = 'map'; lv = null; setHud(false);
-  const s = S();
-  const unlocked = settings.unlockAll ? LEVELS.length : progress.unlocked;
-  const nodes = MAP_NODES.map(([x, y], i) => {
-    const lock = i >= unlocked, label = `${i + 1}. ${s.levelNames[i]} · ${lock ? s.locked : s.levelTags[i]}`;
-    return `<button class="node" style="left:${x - 90}px;top:${y - 97}px" title="${label}" aria-label="${label}" ${lock ? 'disabled' : `data-act="start" data-li="${i}"`}></button>`;
+let mapChapter=progress.chapter===1?1:0;
+const chapterLimit=page=>settings.unlockAll?CHAPTER_SIZE:clamp(page?progress.voyage:progress.unlocked,1,CHAPTER_SIZE);
+function showLevels(page=mapChapter) {
+  stopSceneAudio(); setMix(); mapChapter=page===1?1:0;
+  if(mapChapter){loadArt('lantern'); loadArt('archipelago');} else loadArt('clouds');
+  state='menu'; iris=null; menuView='map'; lv=null; setHud(false);
+  const s=S(),base=CHAPTER_SIZE*mapChapter,unlocked=chapterLimit(mapChapter);
+  const nodes=MAP_NODES.map(([x,y],i)=>{
+    const li=base+i,lock=i>=unlocked,label=(li+1)+'. '+s.levelNames[li]+' · '+s.levelTags[li]+(lock?' · '+s.locked:'');
+    return `<button class="node" style="left:${x-90}px;top:${y-97}px" title="${label}" aria-label="${label}" ${lock?'disabled':'data-act="start" data-li="'+li+'"'}></button>`;
   }).join('');
-  showOverlay(`<div class="map"><h2 class="maptitle">${icon('map')} ${s.levels}</h2>${nodes}
+  const pages=s.chapters.map((name,i)=>`<button data-act="chapter" data-page="${i}" aria-pressed="${i===mapChapter}">${i+1} · ${name}</button>`).join('');
+  showOverlay(`<div class="map"><div class="chapters">${pages}</div>${nodes}
     <button class="ghost mapback" data-act="menu">← ${s.back}</button>
-    <span class="maptotal">🍀 ${fmt(s.totalClovers, { n: totalClovers() })}</span></div>`, true);
+    <button class="mapdrill" data-act="drills">${icon('paw')}${s.drill}</button>
+    <span class="maptotal">🍀 ${fmt(s.totalClovers,{n:totalClovers()})}</span></div>`,true);
+}
+function showDrills(){
+  stopSceneAudio();setMix();state='menu';lv=null;iris=null;menuView='map';setHud(false);
+  const s=S(),badges=['＋','−','⋯','△','≷','10','◷','🍪','<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#ffca34" stroke="#fff3b6" stroke-width="2"/><circle cx="16" cy="16" r="11" fill="none" stroke="#ce7818"/><path fill="#b35c1b" d="M16 7l3 6 6 1-5 4 1 6-5-3-5 3 1-6-5-4 6-1Z"/></svg>'];
+  const options=TOPICS.map((k,i)=>`<button data-act="drill" data-topic="${k}" ${settings.topics[k]?'':'disabled'}>
+    <i aria-hidden="true">${badges[i]}</i>${s.topicNames[i]}</button>`).join('');
+  showOverlay(`<div class="card drills"><h2>${s.drill}</h2><p class="sub">${s.drillIntro}</p>
+    <div class="subjects">${options}</div>
+    <button class="ghost" data-act="levels">${icon('map')}${s.map}</button>
+    <button class="ghost" data-act="menu">← ${s.back}</button></div>`);
 }
 function showWardrobe() {
   state='menu'; lv=null; menuView='wardrobe'; setHud(false);
@@ -3456,7 +3932,7 @@ function showPause() {
   state = 'paused'; setHud(false);
   const s = S();
   showOverlay(`<div class="card break"><h2>${icon('pause')}${s.paused}</h2>
-    <p class="sub">${lv.li+1} · ${s.levelNames[lv.li]}</p>
+    <p class="sub">${lv.practice?s.drill+" · "+s.topicNames[TOPICS.indexOf(lv.practice)]:(lv.li+1)+" · "+s.levelNames[lv.li]}</p>
     ${mixerPanel()}
     <div><button class="big" data-act="resume">▶ ${s.resume}</button></div>
     <div><button data-act="restart">↻ ${s.restart}</button><button data-act="levels">${icon('map')}${s.map}</button></div>
@@ -3476,17 +3952,18 @@ function showDone(stars, ok, n) {
     : `<p class="good">${s.noMistakes}</p>`;
   const mins = Math.floor(session.playSec / 60);
   const tired = settings.sessionMin > 0 && mins >= settings.sessionMin;
-  const hasNext = run.li + 1 < LEVELS.length;
+  const hasNext = !run.practice && run.li + 1 < LEVELS.length;
   const flowerName = settings.lang==='zh'?'花束':'Bouquets';
   const stats = [[flowerName,run.bouquets+' / '+lv.trails.length],[s.carrotsGot,run.carrots],
     [s.accuracy,ok+' / '+n],[s.clovers,cloverCount(run.li)+' / 3']];
-  showOverlay(`<div class="card results"><h2>${s.doneTitle}</h2>
+  if(run.practice) stats.pop();
+  showOverlay(`<div class="card results"><h2>${run.practice?s.drillDone:s.doneTitle}</h2>
     <div class="stars">${[0,1,2].map(i=>`<i class="${i<stars?'won':''}" style="--i:${i}">★</i>`).join('')}</div>
-    <div class="tally">${stats.map(([label,value])=>`<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
+    <div class="tally ${run.practice?'short':''}">${stats.map(([label,value])=>`<div><span>${label}</span><strong>${value}</strong></div>`).join('')}</div>
     ${list}
     ${tired ? `<p class="rest">😴 ${fmt(s.rest, { m: mins })}</p>` : ''}
-    <div>${!tired && hasNext ? `<button class="big" data-act="start" data-li="${run.li + 1}">▶ ${s.next}</button>` : ''}</div>
-    <div>${!tired ? `<button data-act="start" data-li="${run.li}">↻ ${s.replay}</button>` : ''}<button data-act="levels">${icon('map')}${s.map}</button></div></div>`);
+    <div>${!tired && run.practice ? `<button class="big" data-act="drills">${s.drill}</button>` : !tired && hasNext ? `<button class="big" data-act="start" data-li="${run.li + 1}">▶ ${s.next}</button>` : ''}</div>
+    <div>${!tired ? `<button data-act="restart">↻ ${s.replay}</button>` : ''}<button data-act="levels">${icon('map')}${s.map}</button></div></div>`);
 }
 let gateAns = 0;
 function showParentGate() {
@@ -3501,19 +3978,19 @@ function showParents() {
   const s = S();
   const opt = (name, val, cur, label) => `<label class="opt"><input type="radio" name="${name}" value="${val}" ${String(cur) === String(val) ? 'checked' : ''}> ${label}</label>`;
   const chk = (name, cur, label) => `<label class="opt"><input type="checkbox" name="${name}" ${cur ? 'checked' : ''}> ${label}</label>`;
-  const topics = [['add', s.tAdd], ['sub', s.tSub], ['pattern', s.tPattern], ['shape', s.tShape]];
+  const topics = TOPICS.map((k,i)=>[k,s.topicNames[i]]);
   const rows = topics.map(([k, label]) => {
     const st = progress.stats[k] || { n: 0, ok: 0 };
     return `<tr><td>${label}</td><td>${st.n}</td><td>${st.n ? Math.round(st.ok / st.n * 100) + '%' : '—'}</td></tr>`;
   }).join('');
-  showOverlay(`<div class="card wide"><h2>👪 ${s.parents}</h2>
+  showOverlay(`<div class="card parent"><h2>👪 ${s.parents}</h2>
     <form id="pform" class="grid">
       <div><b>${s.sLang}</b>${opt('lang', 'zh', settings.lang, '中文')}${opt('lang', 'en', settings.lang, 'English')}</div>
       <div><b>${s.sMax}</b>${[20, 50, 100].map(n => opt('maxNum', n, settings.maxNum, fmt(s.within, { n }))).join('')}</div>
-      <div><b>${s.sTopics}</b>${topics.map(([k, l]) => chk('t_' + k, settings.topics[k], l)).join('')}</div>
+      <div class="checktopics"><b>${s.sTopics}</b>${topics.map(([k, l]) => chk('t_' + k, settings.topics[k], l)).join('')}</div>
       <div><b>${s.sSession}</b>${[0, 10, 20, 30].map(m => opt('sessionMin', m, settings.sessionMin, m ? m + ' ' + s.min : s.off)).join('')}</div>
       <div><b>${s.sVoice} / ${s.sSound}</b>${chk('voice', settings.voice, s.sVoice)}${chk('sound', settings.sound, s.sSound)}${chk('music', settings.music, s.sMusic)}${chk('unlockAll', settings.unlockAll, s.sUnlock)}</div>
-      <div><b>${s.report}</b><table class="rep"><tr><th>${s.rTopic}</th><th>${s.rTotal}</th><th>${s.rFirst}</th></tr>${rows}</table>
+      <div class="topicreport"><b>${s.report}</b><table class="rep"><tr><th>${s.rTopic}</th><th>${s.rTotal}</th><th>${s.rFirst}</th></tr>${rows}</table>
         <p class="small">${s.diff}: ${'●'.repeat(progress.diff)}${'○'.repeat(3 - progress.diff)}</p></div>
     </form>
     <div><button class="big" data-act="save">✔ ${s.save}</button><button class="ghost" data-act="reset">${s.sReset}</button><button class="ghost" data-act="menu">← ${s.back}</button></div></div>`);
@@ -3524,7 +4001,7 @@ function saveParents() {
   settings.lang = fd.get('lang') || settings.lang;
   settings.maxNum = +fd.get('maxNum') || 100;
   settings.sessionMin = +fd.get('sessionMin') || 0;
-  for (const k of ['add', 'sub', 'pattern', 'shape']) settings.topics[k] = fd.get('t_' + k) === 'on';
+  for (const k of TOPICS) settings.topics[k] = fd.get('t_' + k) === 'on';
   if (!Object.values(settings.topics).some(Boolean)) settings.topics.add = true;
   settings.voice = fd.get('voice') === 'on'; settings.sound = fd.get('sound') === 'on'; settings.music = fd.get('music') === 'on'; settings.unlockAll = fd.get('unlockAll') === 'on';
   saveSettings();
@@ -3539,7 +4016,17 @@ overlay.addEventListener('click', e => {
   if (act!=='hero' && act!=='sample') sfx.select();
   switch (act) {
     case 'sample': previewChannel(b.dataset.channel); break;
-    case 'play': startLevel(Math.min(LEVELS.length - 1, (settings.unlockAll ? 1 : progress.unlocked) - 1)); break;
+    case 'play': {
+      const page=progress.chapter===1?1:0;
+      startLevel(page*CHAPTER_SIZE+(settings.unlockAll?0:chapterLimit(page)-1)); break;
+    }
+    case 'chapter': showLevels(+b.dataset.page); break;
+    case 'drills': showDrills(); break;
+    case 'drill': {
+      const topic=b.dataset.topic;
+      if(settings.topics[topic]) startLevel([0,1,2,3,5,6,7,8,9][TOPICS.indexOf(topic)],topic);
+      break;
+    }
     case 'levels': showLevels(); break;
     case 'menu': showMenu(); break;
     case 'wardrobe': showWardrobe(); break;
@@ -3549,14 +4036,14 @@ overlay.addEventListener('click', e => {
     case 'lang': settings.lang = settings.lang === 'zh' ? 'en' : 'zh'; saveSettings(); showMenu(); break;
     case 'start': startLevel(+b.dataset.li); break;
     case 'resume': resume(); break;
-    case 'restart': startLevel(lv.li); break;
+    case 'restart': startLevel(lv.li,lv.practice); break;
     case 'gate-ok': {
       const v = +(document.getElementById('gate-in') || {}).value;
       if (v === gateAns) showParents(); else document.getElementById('gate-msg').textContent = S().wrongGate;
       break;
     }
     case 'save': saveParents(); break;
-    case 'reset': progress = defaultProgress(); saveProgress(); showParents(); break;
+    case 'reset': progress = defaultProgress(); mapChapter=0; saveProgress(); showParents(); break;
   }
   if (retainFocus) overlay.querySelector('[data-act='+act+'].on')?.focus();
 });
@@ -3659,8 +4146,10 @@ function choiceAt(e) {
   }
   return null;
 }
-canvas.addEventListener('pointermove', e => { canvas.style.cursor = choiceAt(e) ? 'pointer' : ''; });
+canvas.addEventListener('pointermove', e => { canvas.style.cursor = extraTarget(e)||choiceAt(e) ? 'pointer' : ''; });
 canvas.addEventListener('pointerdown', e => {
+  const action=extraTarget(e);
+  if(action) { e.preventDefault(); audio(); action(); return; }
   const dest = choiceAt(e);
   if (!dest) return;
   e.preventDefault(); audio(); sfx.select(); walkTo = dest;
@@ -3699,7 +4188,7 @@ window.__hop = {
   get audioState() {
     return {mixer, actx, dialogue, step:music.step, quizLines, clueLine, bankFor, bankPath, voiceBanksFor};
   },
-  keys, showLevels, showMenu, showWardrobe, get spriteCount() { return sprites.size; },
+  keys, showLevels, showDrills, showMenu, showWardrobe, get spriteCount() { return sprites.size; },
   pressJump() { jumpQueued = true; },
   step(n = 1, draw = true) { for (let i = 0; i < n; i++) update(); if (draw) render(); }, // deterministic stepping
 };
