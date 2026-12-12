@@ -1,13 +1,14 @@
 /* Btuu Bunny: Number Hop service worker: offline play.
  * Network first, cache as the offline fallback.
  * Bump CACHE on every release so old files are dropped. */
-const CACHE = 'hop-3.0.0';
-const CORE = ['./', './index.html', './game.js?v=3.0.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
+const CACHE = 'hop-3.1.0';
+const CORE = ['./', './index.html', './game.js?v=3.1.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
 
 const ART = ['festival','props','islands','terrain','meadow','forest','cavern','clouds','tower','extras']
   .map(name => './art-v2/' + name + '.webp');
 ART.push(...['laguna','railway','clocktown','bakery','lantern','archipelago'].map(name=>'./art-v3/'+name+'.webp'));
 const VOICES = [
+  './voice-v31/zh-festival.js','./voice-v31/en-festival.js',
   './voice-v3/zh-voyage.js', './voice-v3/en-voyage.js',
   ...['friends','numbers','sums'].map(name => './voice-v21/en-' + name + '.js'),
   ...['friends','numbers','sums','more','less','missing'].map(name => './voice-v22/zh-' + name + '.js')
@@ -26,7 +27,7 @@ self.addEventListener('fetch', e => {
   // Network first, so players always get the newest build when online; cached copy when offline.
   e.respondWith(caches.open(CACHE).then(async cache => {
     const key = req.mode === 'navigate' ? './' : req;
-    if (/\/(art-v2|art-v3|voice-v21|voice-v22|voice-v3)\//.test(new URL(req.url).pathname)) {
+    if (/\/(art-v2|art-v3|voice-v21|voice-v22|voice-v3|voice-v31)\//.test(new URL(req.url).pathname)) {
       const hit = await cache.match(req);
       if (hit) return hit;
     }
