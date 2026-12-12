@@ -5,7 +5,7 @@
 'use strict';
 
 // ====================== constants ======================
-const VERSION = '3.1.1';
+const VERSION = '3.2.0';
 const VOYAGE = ['compare','place','clock','share','shop'];
 const TOPICS = ['add','sub','pattern','shape',...VOYAGE];
 const CHAPTER_SIZE=5;
@@ -24,7 +24,7 @@ const touchUI = document.getElementById('touch');
 const LS_SET = 'btuu.hop.settings.v1', LS_PROG = 'btuu.hop.progress.v1';
 const defaultSettings = () => ({
   lang: /^zh/i.test(navigator.language || '') ? 'zh' : 'en',
-  voice: true, sound: true, music: true, maxNum: 100,
+  voice: true, sound: true, music: true, maxNum: 100, difficulty: 0,
   voiceLevel: 95, soundLevel: 70, musicLevel: 50,
   topics: Object.fromEntries(TOPICS.map(k=>[k,true])),
   sessionMin: 20, unlockAll: false, scarf: 0, hero: 0,
@@ -36,12 +36,20 @@ function loadJSON(k, def) {
 }
 function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
 let settings = loadJSON(LS_SET, defaultSettings);
+// Mode zero retains the existing adaptive history. Fixed modes leave it untouched.
+const DIFFICULTY_CAP=[100,10,20,50,100];
+function validDifficulty(v){return Number.isInteger(v)&&v>=0&&v<DIFFICULTY_CAP.length?v:0;}
+settings.difficulty=validDifficulty(settings.difficulty);
+if(![20,50,100].includes(settings.maxNum))settings.maxNum=100;
+function numberLimit(mode=settings.difficulty){return Math.min(settings.maxNum,DIFFICULTY_CAP[mode]);}
+function questionTier(){return [progress.diff,1,1,2,3][settings.difficulty];}
 // Preserve a parent's deliberately narrow subject list on upgrade.
 const priorTopics=settings.topics || {};
 const restricted=Object.values(priorTopics).includes(false);
 settings.topics=Object.fromEntries(TOPICS.map(k=>[k,priorTopics[k] ?? !restricted]));
 if(!TOPICS.some(k=>settings.topics[k])) settings.topics.add=true;
 let progress = loadJSON(LS_PROG, defaultProgress);
+if(![1,2,3].includes(progress.diff))progress.diff=1;
 for(const key of ['clovers','stars']) progress[key]=Array.from({length:10},(_,i)=>progress[key]?.[i]||0);
 const saveSettings = () => saveJSON(LS_SET, settings);
 const saveProgress = () => saveJSON(LS_PROG, progress);
@@ -50,6 +58,7 @@ const saveProgress = () => saveJSON(LS_PROG, progress);
 const STR = {
   zh: {
     title: '布兔数学跳跳乐', subtitle: '跑一跑、跳一跳、算一算，帮布布和朋友们回到胡萝卜小屋！',
+    difficulty:'题目难度', modes:['自动','入门','基础','进阶','挑战'],
     play: '开始冒险', levels: '选择关卡', parents: '家长设置', back: '返回', resume: '继续游戏',
     map: '关卡地图', next: '下一关', replay: '再玩一次', restart: '重新开始本关', paused: '暂停中',
     levelNames: ['青青草地', '蘑菇森林', '回声山洞', '云朵天空', '猫头鹰高塔','珊瑚灯塔','竹林列车','钟楼小镇','饼干工坊','星灯夜市'],
@@ -99,6 +108,7 @@ const STR = {
   },
   en: {
     title: 'Btuu Bunny: Number Hop', subtitle: 'Run, jump and think — help Bubu and friends get home to the Carrot Cottage!',
+    difficulty:'Difficulty', modes:['Auto','Starter','Basic','Explorer','Expert'],
     play: 'Start adventure', levels: 'Choose level', parents: 'For parents', back: 'Back', resume: 'Resume',
     map: 'Level map', next: 'Next level', replay: 'Play again', restart: 'Restart level', paused: 'Paused',
     levelNames: ['Green Meadow', 'Mushroom Forest', 'Echo Cave', 'Cloud Sky', 'Owl Tower','Coral Bay','Bamboo Rail','Clock Town','Cookie Mill','Lantern Fair'],
@@ -165,7 +175,7 @@ const N = v => ({ t: 'n', v }), OP = v => ({ t: 'op', v }), BL = () => ({ t: 'bl
 const COLORS = ['#ef5350', '#42a5f5', '#66bb6a', '#ffca28', '#ab47bc', '#ff7043', '#26c6da'];
 // ====================== question generation ======================
 function numChoices(ans, extra = [], near = false) {
-  const max = settings.maxNum;
+  const max = numberLimit();
   const ok = v => v >= 0 && v <= max && v !== ans;
   const base = near ? [ans - 1, ans + 1, ans + 2, ans - 2] : [ans + 1, ans - 1, ans + 10, ans - 10, ans + 2, ans - 2];
   const pool = [...new Set([...extra.filter(ok), ...shuffle(base.filter(ok))])].slice(0, 2);
@@ -175,12 +185,12 @@ function numChoices(ans, extra = [], near = false) {
 }
 
 function addPair(d) {
-  const M = settings.maxNum;
+  const M = numberLimit();
   for (let i = 0; i < 400; i++) {
     let a, b;
     if (d === 1) { const top = Math.min(20, M); a = R(1, top - 1); b = R(1, top - a); }
     else {
-      a = R(10, M - 1); const room = M - a; if (room < 1) continue;
+      a = R(d===3&&M===20?2:10, M - 1); const room = M - a; if (room < 1) continue;
       b = Math.random() < 0.5 ? R(1, Math.min(9, room)) : R(1, room);
     }
     const carry = (a % 10) + (b % 10) >= 10;
@@ -191,7 +201,7 @@ function addPair(d) {
   return [R(1, 5), R(1, 4)];
 }
 function subPair(d) {
-  const M = settings.maxNum;
+  const M = numberLimit();
   for (let i = 0; i < 400; i++) {
     let a, b;
     if (d === 1) { a = R(2, Math.min(20, M)); b = R(1, a); }
@@ -247,6 +257,17 @@ function resolveKind(k) {
 }
 
 function makeQuestion(kind, d, variant=null) {
+  // Apply the chosen tier to every entry point, including drills and boss rounds.
+  const mode=settings.difficulty;
+  if(mode) d=questionTier();
+  if(mode===1){
+    if(kind==='compare'&&variant==='compareSum') variant='compare';
+    if(kind==='place') variant='blocks';
+    if(kind==='clock') variant='clock';
+    if(kind==='share'&&variant==='plates') variant='groups';
+    if(kind==='shop'&&(variant==='short'||variant==='change')) variant='coins';
+  }
+  if(mode===2 && kind==='clock' && ['earlier','elapsed'].includes(variant)) variant='clock';
   if(LESSONS[kind]?.includes(variant)) return festivalQuestion(kind,d,variant);
   if (VOYAGE.includes(kind)) return voyageQuestion(kind,d,variant);
   const s = S(), names = SHAPE_NAME[settings.lang];
@@ -290,7 +311,7 @@ function makeQuestion(kind, d, variant=null) {
 }
 
 function patternNumber(d) {
-  const s = S(), M = settings.maxNum;
+  const s = S(), M = numberLimit();
   const steps = d === 1 ? [1, 2] : d === 2 ? [2, 3, 5, 10] : [3, 4, 5, 10, -2, -3, -5, -10];
   for (let i = 0; i < 100; i++) {
     const step = pick(steps), span = Math.abs(step) * 4;
@@ -361,7 +382,7 @@ function clockLabel(t) {
 }
 function voyageQuestion(kind,d,variant) {
   const zh=settings.lang==='zh', local=(a,b)=>zh?a:b;
-  const limit=Math.min(settings.maxNum,[0,20,50,100][d]);
+  const limit=Math.min(numberLimit(),[0,20,50,100][d]);
   function card(voice,model,prompt,hint,label,choices) {
     const answerLabel=String(choices.answers[choices.correct].v);
     return {kind,topic:kind,voice,model,prompt,say:prompt,tokens:[],hint:{text:hint},label,answerLabel,...choices};
@@ -377,7 +398,7 @@ function voyageQuestion(kind,d,variant) {
       expr+'  ?  '+right,{answers:['＜','=','＞'].map(TX),correct:1+Math.sign(left-right)});
   }
   if(kind==='place'){
-    const n=R(10,Math.min(99,limit)),tens=Math.floor(n/10),ones=n%10;
+    const n=R(limit===10?1:10,Math.min(99,limit)),tens=Math.floor(n/10),ones=n%10;
     const mode=variant||(d===1?'blocks':pick(['tens','ones','blocks']));
     if(mode==='blocks') return card(mode,{n,tens,ones},local('这些积木表示多少？','How many blocks?'),
       local('一长条是十，一个小方块是一','One bar is ten. One cube is one.'),
@@ -390,9 +411,9 @@ function voyageQuestion(kind,d,variant) {
   }
   if(kind==='clock'){
     const later=variant==='later'||(!variant && d===3 && R(0,1));
-    const t=R(0,11)*60+(d===1?0:d===2?R(0,1)*30:R(0,3)*15);
+    const t=R(0,11)*60+(d===1&&settings.difficulty!==2?0:d<=2?R(0,1)*30:R(0,3)*15);
     const ans=t+(later?30:0);
-    const times=shuffle([ans,ans+pick([-60,60]),ans+(later?-30:30)]);
+    const times=shuffle(settings.difficulty===1?[ans,ans-60,ans+60]:[ans,ans+pick([-60,60]),ans+(later?-30:30)]);
     return card(later?'later':'clock',{t},later?local('半小时后是几点？','What time in half an hour?'):local('现在是几点？','What time is it?'),
       later?local('长针再走半圈，短针也向前走','Move the long hand half a turn forward.'):local('短针看小时，长针一大格是 5 分钟','Short hand for hours. Each big step is 5 minutes.'),
       later?clockLabel(t)+local(' 再过半小时',' + 30 min'):local('读钟面 ','Read clock ')+clockLabel(t),
@@ -433,7 +454,7 @@ function questionFor(ch){
     (ch.reviewed??=[]).push(kind);
   }
   const seen=run.results.filter(r=>r.topic===kind);
-  const d=VOYAGE.includes(kind)?Math.min(progress.diff,1+seen.length+(ch.type==='boss'?1:0)):progress.diff;
+  const d=settings.difficulty?questionTier():VOYAGE.includes(kind)?Math.min(progress.diff,1+seen.length+(ch.type==='boss'?1:0)):progress.diff;
   let variant=kind===ch.kind?ch.variant:null;
   if(lv.practice && VOYAGE.includes(kind)) {
     const steps={compare:['compare','compare','compareSum'],place:['blocks','tens','ones'],
@@ -451,6 +472,7 @@ function questionFor(ch){
   let q;
   for(let i=0;i<10;i++) {
     q=makeQuestion(kind,d,variant);
+    q.difficulty=settings.difficulty;q.tier=d;
     if(!seen.some(r=>r.label===q.label)) break;
   }
   return q;
@@ -481,7 +503,7 @@ const LESSON_TEXT={"join":["两篮草莓，一共有几颗？","How many strawbe
   "short":["买这盏灯笼，还差多少钱？","How much more do you need for the lantern?","从已有的钱开始，数到标价。","Count up from what you have to the price."]};
 function festivalQuestion(kind,d,v){
   const zh=settings.lang==='zh', tr=(a,b)=>zh?a:b;
-  const limit=Math.min(settings.maxNum,[0,20,50,100][d]);
+  const limit=Math.min(numberLimit(),[0,20,50,100][d]);
   const [title,en,help,enHelp]=LESSON_TEXT[v];
   let prompt=tr(title,en),model,label,value,choices;
   switch(v){
@@ -511,7 +533,7 @@ function festivalQuestion(kind,d,v){
       label=tr('数角 · ','Corners · ')+tr(({3:'三角形',4:'四边形',5:'五边形',6:'六边形',8:'八边形'})[count],({3:'Triangle',4:'Square',5:'Pentagon',6:'Hexagon',8:'Octagon'})[count]);break;
     }
     case 'shadow': {
-      const shapes=shuffle(['star','triangle','heart','square','circle','pentagon']).slice(0,3);
+      const shapes=shuffle(settings.difficulty===1?['circle','triangle','square','star']:['star','triangle','heart','square','circle','pentagon']).slice(0,3);
       const correct=R(0,2),s=shapes[correct],color=shuffle([...COLORS]);
       model={s,angle:pick([.47,1.05,2.65])};
       choices={correct,answers:shapes.map((shape,i)=>SH(shape,color[i]))};
@@ -1334,7 +1356,7 @@ function startEvent(b) {
     for (let x = X0, i = 0; x < X1; x += 42, i++) event.items.push({ k: 'c', x, y: mid + Math.sin(i * 0.7) * amp, rest: true });
     if (type === 'bounce') { player.vy = -15; player.onGround = false; player.autoHold = true; player.coyote = 0; }
   } else if (type === 'bubbles') { // skip-counting: pop the numbers in order
-    const d = progress.diff, M = settings.maxNum, n = d === 1 ? 6 : 8;
+    const d = questionTier(), M = numberLimit(), n = d === 1 ? 6 : 8;
     const opts = (d === 1 ? [1, 2] : d === 2 ? [2, 5, 10] : [3, 4, 5, 10]).filter(k => k * n <= M);
     const step = opts.length ? pick(opts) : (2 * n <= M ? 2 : 1);
     const start = d === 1 ? step : step * R(1, Math.max(1, Math.floor(M / step) - n + 1));
@@ -1457,6 +1479,7 @@ function recordResult(q, ok) {
   run.results.push({ label: q.label, answer: q.answerLabel, ok, topic: q.topic });
   const st = progress.stats[q.topic] || (progress.stats[q.topic] = { n: 0, ok: 0 });
   st.n++; if (ok) st.ok++;
+  if(settings.difficulty){saveProgress();return;}
   if (ok) { progress.miss = 0; progress.streak++; if (progress.streak >= 3) { progress.diff = Math.min(3, progress.diff + 1); progress.streak = 0; } }
   else { progress.streak = 0; progress.miss++; if (progress.miss >= 2) { progress.diff = Math.max(1, progress.diff - 1); progress.miss = 0; } }
   saveProgress();
@@ -4464,6 +4487,88 @@ function drawLesson(ch,done,hint,stage){
     }
   }
 }
+// The chooser keeps its draft separate from both the current run and saved settings.
+const DIAL_COLORS=['#385bbf','#178155','#0577b3','#7944bd','#ba4a18'];
+function difficultyMark(n){
+  if(n===0)return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M10 2 13 10 21 13 13 16 10 24 7 16 0 13 7 10zM19 0l1.4 3.5L24 5l-3.6 1.4L19 10l-1.4-3.6L14 5l3.6-1.5z"/></svg>';
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">'+
+    [1,2,3,4].map(i=>`<rect x="${i*6-6}" y="${22-i*5}" width="4.6" height="${i*5}" rx="1.8" opacity="${i<=n?1:.23}"/>`).join('')+'</svg>';
+}
+function gradeButton(origin){
+  const s=S(),n=settings.difficulty;
+  return `<button data-act="difficulty" data-origin="${origin}" class="grade-pill" style="--tone:${DIAL_COLORS[n]}" aria-haspopup="dialog">${difficultyMark(n)}${s.difficulty} · ${s.modes[n]} <span>⌄</span></button>`;
+}
+let choosing=null;
+function showDifficulty(origin){
+  stopVoice();
+  const s=S(),zh=settings.lang==='zh',n=settings.difficulty;
+  choosing={origin,draft:n};
+  const summaries=zh?['','数数、简单加减、认整点','加减法、比大小、认半点','两位数、找规律、算时间','进位退位、倒序、认刻钟']:
+    ['','Counting, sums and whole hours','Compare, add and read half hours','Tens, patterns and time','Regrouping and quarter hours'];
+  const samples=['','3 + 4','9 + 6',settings.maxNum<50?'12 + 5':'23 + 15',
+    settings.maxNum===20?'16 − 8':settings.maxNum===50?'42 − 17':'72 − 38'];
+  choosing.examples=samples;
+  const cards=[1,2,3,4].map(i=>`<button class="grade-card" data-act="pick-mode" data-mode="${i}" aria-pressed="${n===i}" style="--tone:${DIAL_COLORS[i]}">
+    <canvas width="144" height="164" aria-hidden="true"></canvas>
+    <span class="mode-title">${s.modes[i]} <small>${fmt(s.within,{n:numberLimit(i)})}</small></span>
+    <span class="mode-math">${samples[i]} = ?</span>
+    <span class="mode-words">${summaries[i]}</span><i aria-hidden="true">✓</i></button>`).join('');
+  const note=origin==='pause'?(zh?'已作答的题保留，新难度从未作答的题开始。':'Only unanswered questions will change.'):
+    (zh?'选一档试试，暂停时也能换。':'You can change this any time from Pause.');
+  const cap=settings.maxNum<100?(zh?'家长设置的计算上限为 '+settings.maxNum+'。':'Parent limit is '+settings.maxNum+'.'):'';
+  showOverlay(`<div class="card grade-picker" role="dialog" aria-modal="true" aria-labelledby="grade-h">
+    <h2 id="grade-h">${zh?'选择题目难度':'Choose a difficulty'}</h2>
+    <div class="grade-deck">${cards}</div>
+    <button class="grade-auto" style="--tone:${DIAL_COLORS[0]}" data-act="pick-mode" data-mode="0" aria-pressed="${n===0}">
+      ${difficultyMark(0)}<b>${zh?'自动调节':'Auto'}</b>
+      <span>${zh?'连对 3 题提高难度，连错 2 题降低难度':'Move up after 3 correct first tries, down after 2 misses.'}</span><i aria-hidden="true">✓</i>
+    </button>
+    <p class="mode-note">${cap} ${note}</p>
+    <div><button data-act="cancel-mode" class="ghost">${icon('back')}${s.back}</button>
+    <button data-act="use-mode" class="big">${zh?'选好了':'Confirm'}</button></div></div>`);
+  for(const c of overlay.querySelectorAll('.grade-card canvas')){
+    const i=+c.parentElement.dataset.mode-1,prev=ctx;
+    ctx=c.getContext('2d');ctx.scale(1.65,1.65);
+    try{drawBunny(45,91,1,{hero:i,portrait:true,scarf:[4,0,2,1][i],scale:.98,t:14,mood:i===3?'happy':''});}
+    finally{ctx=prev;}
+  }
+  overlay.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+}
+function pickMode(b){
+  const draft=+b.dataset.mode;
+  choosing.draft=draft;
+  for(const opt of overlay.querySelectorAll('[data-mode]'))opt.setAttribute('aria-pressed',String(b===opt));
+  b.focus({preventScroll:true});
+  stopVoice();
+  if(!draft||!levelOf('voice'))return;
+  const formula=choosing.examples[draft], [left,op,right]=formula.split(' ');
+  const kind=op==='+'?'add':'sub';
+  if(settings.topics[kind])sayLine(quizLines({kind,tokens:[N(+left),OP(op),N(+right)]}),formula+' = ?',3);
+}
+function closeDifficulty(apply){
+  if(!choosing)return;
+  stopVoice();
+  const {origin,draft}=choosing; choosing=null;
+  if(apply&&draft!==settings.difficulty){
+    settings.difficulty=validDifficulty(draft);saveSettings();
+    if(origin==='pause'){
+      // A challenge can have been prepared offscreen. Keep the first-attempt record
+      // and the physical state of a boss round, gate or bridge already in progress.
+      for(const ch of lv.challenges){
+        if(!ch.q||ch.solved||ch.wait>0||ch.attempts)continue;
+        if(ch.type==='boss')ch.reviewed?.pop();
+        ch.q=null; ch.announced=false;ch.showHint=false;ch.rounds=0;ch.served=0;
+        ch.hintT=undefined;ch.panelT=undefined;
+      }
+      repeatAfterPause=false;
+    }
+  }
+  if(origin==='pause')pauseCard();
+  else if(origin==='map')showLevels();
+  else if(origin==='drills')showDrills();
+  else showMenu();
+  overlay.querySelector('[data-act=difficulty]')?.focus({preventScroll:true});
+}
 // ====================== UI overlays ======================
 function showOverlay(html, clear = false) { overlay.innerHTML = html; overlay.classList.remove('hidden'); overlay.classList.toggle('clear', clear); }
 function hideOverlay() { overlay.classList.add('hidden'); overlay.innerHTML = ''; }
@@ -4504,7 +4609,7 @@ function showMenu() {
   document.title = s.title; document.documentElement.lang = settings.lang==='zh'?'zh-CN':'en';
   showOverlay(`<div class="title" aria-label="${s.title}">
     <a class="studio" href="../index.html">${icon('paw')} Btuu Studio</a>
-    <div class="options"><button data-act="lang">${icon('globe')}${settings.lang==='zh'?'English':'中文'}</button>
+    <div class="options">${gradeButton('title')}<button data-act="lang">${icon('globe')}${settings.lang==='zh'?'English':'中文'}</button>
     <button data-act="parents">${icon('gear')}${s.parents}</button></div>
     <div class="actions">
       <button class="big" data-act="play">${icon('play')}${s.play}</button>
@@ -4529,6 +4634,7 @@ function showLevels(page=mapChapter) {
   }).join('');
   const pages=s.chapters.map((name,i)=>`<button data-act="chapter" data-page="${i}" aria-pressed="${i===mapChapter}">${i+1} · ${name}</button>`).join('');
   showOverlay(`<div class="map"><div class="chapters">${pages}</div>${nodes}
+    ${gradeButton('map')}
     <button class="ghost mapback" data-act="menu">← ${s.back}</button>
     <button class="mapdrill" data-act="drills">${icon('paw')}${s.drill}</button>
     <span class="maptotal" style="right:15px;top:18px;bottom:auto;color:#90551e">★ ${settings.lang==='zh'?'旅行印章':'Stamps'} ${stampCount()} / 10</span>
@@ -4539,7 +4645,7 @@ function showDrills(){
   const s=S(),badges=['＋','−','⋯','△','≷','10','◷','🍪','<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="#ffca34" stroke="#fff3b6" stroke-width="2"/><circle cx="16" cy="16" r="11" fill="none" stroke="#ce7818"/><path fill="#b35c1b" d="M16 7l3 6 6 1-5 4 1 6-5-3-5 3 1-6-5-4 6-1Z"/></svg>'];
   const options=TOPICS.map((k,i)=>`<button data-act="drill" data-topic="${k}" ${settings.topics[k]?'':'disabled'}>
     <i aria-hidden="true">${badges[i]}</i>${s.topicNames[i]}</button>`).join('');
-  showOverlay(`<div class="card drills"><h2>${s.drill}</h2><p class="sub">${s.drillIntro}</p>
+  showOverlay(`<div class="card drills"><h2>${s.drill}</h2><p class="sub">${s.drillIntro} ${gradeButton('drills')}</p>
     <div class="subjects">${options}</div>
     <button class="ghost" data-act="levels">${icon('map')}${s.map}</button>
     <button class="ghost" data-act="menu">← ${s.back}</button></div>`);
@@ -4602,9 +4708,12 @@ function showPause() {
   repeatAfterPause=!!(dialogue && activeCh?.q && !activeCh.solved && !activeCh.wait);
   stopSceneAudio();
   state = 'paused'; setHud(false);
-  const s = S();
+  pauseCard();
+}
+function pauseCard(){
+  const s=S();
   showOverlay(`<div class="card break"><h2>${icon('pause')}${s.paused}</h2>
-    <p class="sub">${lv.practice?s.drill+" · "+s.topicNames[TOPICS.indexOf(lv.practice)]:(lv.li+1)+" · "+s.levelNames[lv.li]}</p>
+    <p class="sub">${lv.practice?s.drill+" · "+s.topicNames[TOPICS.indexOf(lv.practice)]:(lv.li+1)+" · "+s.levelNames[lv.li]} ${gradeButton('pause')}</p>
     ${mixerPanel()}
     <div><button class="big" data-act="resume">▶ ${s.resume}</button></div>
     <div><button data-act="restart">↻ ${s.restart}</button><button data-act="levels">${icon('map')}${s.map}</button></div>
@@ -4663,7 +4772,7 @@ function showParents() {
       <div><b>${s.sSession}</b>${[0, 10, 20, 30].map(m => opt('sessionMin', m, settings.sessionMin, m ? m + ' ' + s.min : s.off)).join('')}</div>
       <div><b>${s.sVoice} / ${s.sSound}</b>${chk('voice', settings.voice, s.sVoice)}${chk('sound', settings.sound, s.sSound)}${chk('music', settings.music, s.sMusic)}${chk('unlockAll', settings.unlockAll, s.sUnlock)}</div>
       <div class="topicreport"><b>${s.report}</b><table class="rep"><tr><th>${s.rTopic}</th><th>${s.rTotal}</th><th>${s.rFirst}</th></tr>${rows}</table>
-        <p class="small">${s.diff}: ${'●'.repeat(progress.diff)}${'○'.repeat(3 - progress.diff)}</p></div>
+        <label class="parent-mode">${s.difficulty} <select name="difficulty">${s.modes.map((name,i)=>'<option value="'+i+'" '+(i===settings.difficulty?'selected':'')+'>'+name+(i===0?' '+progress.diff+'/3':'')+'</option>').join('')}</select></label></div>
     </form>
     <div><button class="big" data-act="save">✔ ${s.save}</button><button class="ghost" data-act="reset">${s.sReset}</button><button class="ghost" data-act="menu">← ${s.back}</button></div></div>`);
 }
@@ -4672,6 +4781,7 @@ function saveParents() {
   const fd = new FormData(f);
   settings.lang = fd.get('lang') || settings.lang;
   settings.maxNum = +fd.get('maxNum') || 100;
+  settings.difficulty=validDifficulty(+fd.get('difficulty'));
   settings.sessionMin = +fd.get('sessionMin') || 0;
   for (const k of TOPICS) settings.topics[k] = fd.get('t_' + k) === 'on';
   if (!Object.values(settings.topics).some(Boolean)) settings.topics.add = true;
@@ -4687,6 +4797,10 @@ overlay.addEventListener('click', e => {
   const retainFocus = e.detail === 0 && (act === 'hero' || act === 'scarf');
   if (act!=='hero' && act!=='sample') sfx.select();
   switch (act) {
+    case 'difficulty': showDifficulty(b.dataset.origin);break;
+    case 'pick-mode': pickMode(b);break;
+    case 'cancel-mode': closeDifficulty(false);break;
+    case 'use-mode': closeDifficulty(true);break;
     case 'sample': previewChannel(b.dataset.channel); break;
     case 'play': {
       const page=progress.chapter===1?1:0;
@@ -4731,6 +4845,10 @@ hud.addEventListener('click', e => {
 const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW', 'KeyK'];
 const GAME_KEYS = JUMP_KEYS.concat(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'KeyA', 'KeyD']);
 window.addEventListener('keydown', e => {
+  if(choosing && (e.code==='Escape'||e.code==='KeyP')){
+    e.preventDefault();closeDifficulty(false);return;
+  }
+  if(e.target?.tagName==='SELECT')return;
   if (e.target?.tagName==='INPUT' && !(e.code==='Escape' && state==='paused')) return;
   if (state === 'play' && GAME_KEYS.includes(e.code)) e.preventDefault();
   if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -4745,7 +4863,7 @@ window.addEventListener('keydown', e => {
       e.preventDefault();
       const i=options.indexOf(document.activeElement);
       const dir=e.code==='ArrowLeft'||e.code==='ArrowUp'?-1:1;
-      const preferred=overlay.querySelector('[data-act=play], [data-act=resume], .hero.on, .node:not(:disabled)');
+      const preferred=overlay.querySelector('[data-act=play], [data-act=resume], [data-mode][aria-pressed=true], .hero.on, .node:not(:disabled)');
       (i<0 ? preferred||options[0] : options[(i+dir+options.length)%options.length]).focus();
     }
     return;
