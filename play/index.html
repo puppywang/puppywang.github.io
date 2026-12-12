@@ -185,7 +185,11 @@
 <script>
   // Offline play + "Add to Home Screen". Skipped on file:// and old browsers.
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    // Keep the worker on the same release as the game, even while an edge caches the old sw.js.
+    const release = new URL(document.querySelector('script[src^="game.js"]').src).search;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js' + release, {updateViaCache:'none'}).catch(function () {});
+    });
   }
 </script>
 </body>
