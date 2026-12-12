@@ -5,7 +5,7 @@
 'use strict';
 
 // ====================== constants ======================
-const VERSION = '3.1.0';
+const VERSION = '3.1.1';
 const VOYAGE = ['compare','place','clock','share','shop'];
 const TOPICS = ['add','sub','pattern','shape',...VOYAGE];
 const CHAPTER_SIZE=5;
@@ -570,7 +570,7 @@ function festivalQuestion(kind,d,v){
 const LEVELS = [
   { theme: 0, bell: 'rain', plan: ['garden', 'crate', 'plat', 'gate:add', 'steps:clover', 'enemy', 'bridge:add', 'shroom:clover', 'pitp', 'fly', 'gate:shape', 'bell', 'enemy', 'bridge:pattern', 'crate:clover', 'lift', 'crate:star', 'enemy2', 'gate:add', 'goal'] },
   { theme: 1, bell: 'bounce', plan: ['garden', 'enemy', 'gate:sub', 'shroom:clover', 'pit', 'bridge:add', 'steps', 'hop', 'gate:sub', 'bell', 'enemy', 'bridge:pattern', 'fluff:clover', 'lift', 'crate:star', 'enemy2', 'liftv:clover', 'gate:missing', 'goal'] },
-  { theme: 2, bell: 'bubbles', plan: ['garden', 'crate', 'gate:pattern', 'plat:clover', 'hop', 'bridge:pattern', 'steps', 'fluff:clover', 'lift', 'gate:shape', 'bell', 'enemy2', 'bridge:pattern', 'shroom:clover', 'fly', 'crate:star', 'hop', 'gate:missing', 'goal'] },
+  { theme: 2, bell: 'bubbles', plan: ['garden', 'crate', 'gate:pattern', 'plat:clover', 'hop', 'bridge:pattern', 'steps', 'fluff:clover', 'landing', 'lift', 'gate:shape', 'bell', 'enemy2', 'bridge:pattern', 'shroom:clover', 'fly', 'crate:star', 'hop', 'gate:missing', 'goal'] },
   { theme: 3, bell: 'moon', plan: ['garden', 'lift', 'gate:shape', 'fluff:clover', 'pitp', 'bridge:shape', 'fly', 'steps:clover', 'gate:pattern', 'bell', 'enemy', 'liftv', 'pitp', 'bridge:shape', 'crate:star', 'enemy2', 'crate:clover', 'gate:add', 'goal'] },
   { theme: 4, bell: 'echo', plan: ['garden', 'gate:add', 'hop', 'shroom:clover', 'bridge:sub', 'plat', 'gate:pattern', 'lift', 'enemy2', 'bell', 'bridge:shape', 'steps', 'fluff:clover', 'gate:missing', 'pit', 'crate:star', 'enemy2', 'fly', 'liftv:clover', 'bridge:sub', 'boss', 'goal'] },
   { theme:0, scene:'laguna', bell:'dive', plan:['garden','gate:compare:compare','pier:clover','bridge:compare:compare','fly','shroom:clover','crate','gate:compare:compareSum','bell','steps','bridge:compare:compareSum','lift','crate:star','enemy2','plat:clover','gate:compare:compareSum','goal'] },
@@ -633,6 +633,7 @@ function buildLevel(li,practice=null) {
   for (const step of plan) {
     const [name, arg, variant] = step.split(':');
     switch (name) {
+      case 'landing': flat(8); break; // allow a full puff glide to land before the lift
       case 'garden': flat(12, false); trail(5.65); break;
       case 'pier': { // three rising and falling pontoons over a safe lower path
         const s=x; flat(16,false);

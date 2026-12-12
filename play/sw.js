@@ -1,8 +1,8 @@
 /* Btuu Bunny: Number Hop service worker: offline play.
  * Network first, cache as the offline fallback.
  * Bump CACHE on every release so old files are dropped. */
-const CACHE = 'hop-3.1.0';
-const CORE = ['./', './index.html', './game.js?v=3.1.0', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
+const CACHE = 'hop-3.1.1';
+const CORE = ['./', './index.html', './game.js?v=3.1.1', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', '/favicon.svg'];
 
 const ART = ['festival','props','islands','terrain','meadow','forest','cavern','clouds','tower','extras']
   .map(name => './art-v2/' + name + '.webp');
